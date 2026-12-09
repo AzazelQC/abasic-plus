@@ -35,7 +35,8 @@ cp src/main.bas src/parcer.bas "$STAGING_DIR/opt/xbc/src/"
 cp inc/*.bi "$STAGING_DIR/opt/xbc/inc/"
 cp build/build_deb.sh "$STAGING_DIR/opt/xbc/build/"
 [ -f LICENSE ] && cp LICENSE "$STAGING_DIR/opt/xbc/"
-[ -f README.md ] && cp README.md "$STAGING_DIR/opt/xbc/"
+[ -f README.md ] [ -f README.md ] && cp README.md "$STAGING_DIR/opt/xbc/"[ -f README.md ] && cp README.md "$STAGING_DIR/opt/xbc/" cp README.md "$STAGING_DIR/opt/xbc/"
+[ -f CHANGELOG.md ] [ -f README.md ] && cp README.md "$STAGING_DIR/opt/xbc/"[ -f README.md ] && cp README.md "$STAGING_DIR/opt/xbc/" cp CHANGELOG.md "$STAGING_DIR/opt/xbc/"
 cp -r doc/* "$STAGING_DIR/opt/xbc/doc/" 2>/dev/null || true
 cp -r examples/* "$STAGING_DIR/opt/xbc/examples/" 2>/dev/null || true
 cp tests/test_suite.sh tests/*.bas "$STAGING_DIR/opt/xbc/tests/" 2>/dev/null || true

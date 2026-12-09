@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to **ABASIC PLUS 64-Bit Transcompiler (`xbc`)** are documented in this file in accordance with GNU GPL v3 Section 5(a).
+
+### 2026-12-09 — Corrected Build Script to include Changelogs into git push
+- **Modified by:** azazelqc
+- **Date:** 2026-12-09
+- **Files changed:** `build/build_deb.sh`
+
+## - 2026-12-09
+### Added
+- 64-bit Linux (`x86_64`) source-to-source BASIC transcompiler (`parcer`) and runtime (`inc/*.bi`).
+- Support for 1964 Dartmouth BASIC, 1978 ANSI X3.60 Minimal BASIC, 1981 TI-99/4A Extended BASIC, 1987 Myarc Geneve 9640 ABASIC, and 2026 ABASIC PLUS extensions.
+- 5-tier historical conformance test suite (`tests/test_suite.sh`).
+- Debian `.deb` packaging script (`build/build_deb.sh`) with interactive FreeBASIC 1.10.1 setup.
+
+### Fixed
+- Routed `SUB` bodies and `SUBEND`/`SUBEXIT` statements cleanly into `xb_converted_subs.bi`.
+- Moved `ON ... GOSUB` return labels outside `Select Case` blocks.
+- Added `RPT` and `SEG` to built-in function recognition so they are not misclassified as arrays.
+- Added 2 ms non-blocking `EAGAIN` retry for TCP loopback socket polling in `CALL KEY(#ch, B%, BS%)`.
