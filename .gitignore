@@ -1,0 +1,8 @@
+.trans_code/
+bin/parcer
+build/*.deb
+tests/*.bin
+local_games/
+*.dbg
+grab.txt
+lprint.out

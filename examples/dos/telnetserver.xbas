@@ -1,0 +1,59 @@
+CALL GRAPHICS(2)
+CALL CLEAR
+PRINT "STARTING ABASIC64 SERVER ON PORT 2323..."
+OPEN #1: "SKT.LISTEN:2323"
+IF ERR$ <> "0" THEN PRINT "LISTEN ERROR: "; ERR$ :: END
+PRINT "LISTENING FOR CONNECTION (TELNET 127.0.0.1 2323)..."
+
+DO
+	! Call Accept accepts incoming connection on file #1 and open socket on file #2
+	CALL ACCEPT(1, 2)
+	IF ERR$ <> "0" THEN PRINT "ACCEPT ERROR: "; ERR$ :: EXIT DO
+	PRINT "CLIENT CONNECTED!" 
+	
+	PRINT #2: CHR$(13) & CHR$(10);
+	PRINT #2: CHR$(27) & "[1;34mWELCOME TO ABASIC64 PLUS SERVER";
+	PRINT #2: CHR$(27) & "[1;33m!";
+	PRINT #2: CHR$(27) & "[0m"
+	PRINT #2: "RAW BYTE MODE ACTIVE (CTRL-C OR DISCONNECT TO EXIT):"
+
+	DO
+		! Read Keyboard
+		CALL KEY(5, K%, KS%)
+		IF KS% = 1 THEN
+			IF K% = 13 THEN
+				PRINT #2: CHR$(13) & CHR$(10);
+				PRINT
+			ELSEIF K% = 8 OR K% = 127 THEN
+				PRINT #2: CHR$(8) & " " & CHR$(8);
+				PRINT CHR$(8) & " " & CHR$(8);
+			ELSE
+				PRINT #2: CHR$(K%);
+				PRINT CHR$(K%);
+			END IF
+		END IF
+
+		! Read Socket
+		CALL KEY(#2, B%, BS%)
+		IF BS% = 1 THEN
+			IF (B% >= 32 AND B% <= 126) OR B% = 13 OR B% = 10 OR B% = 8 THEN
+				IF B% = 13 THEN
+					PRINT #2: CHR$(13) & CHR(10);
+					PRINT
+				ELSEIF B% = 8 OR B% = 127 THEN
+					PRINT #2: CHR$(B%) & " " & CHR$(B%);
+					PRINT CHR$(8) & " " & CHR$(8);
+				ELSE
+					PRINT CHR$(B%);
+					PRINT #2:CHR$(B%);
+				END IF
+			END IF
+		END IF
+	LOOP UNTIL BS% = -1
+
+	CLOSE #2
+	PRINT "CLIENT DISCONNECTED. WAITING FOR NEXT..."
+LOOP
+
+CLOSE #1
+

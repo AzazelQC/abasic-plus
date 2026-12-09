@@ -1,0 +1,223 @@
+'#RAW_FB
+' ABASIC PLUS 64-Bit Transcompiler & Runtime
+' Copyright (C) 2026 azazelqc (ABASIC PLUS Project)
+'
+' This program is free software: you can redistribute it and/or modify
+' it under the terms of the GNU General Public License as published by
+' the Free Software Foundation, either version 3 of the License, or
+' (at your option) any later version.
+'
+' This program is distributed in the hope that it will be useful,
+' but WITHOUT ANY WARRANTY; without even the implied warranty of
+' MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+' GNU General Public License for more details.
+'
+' You should have received a copy of the GNU General Public License
+' along with this program.  If not, see <https://gnu.org>.
+
+ReDim As String progLines(1 To 9999)
+Dim As String cmdLine, verb, arg1, arg2
+Dim As Integer sp1, sp2, lineNum
+
+'#RAW_FB
+XB_CallGraphics(11)
+XB_CallScreen(rgb(48, 48, 48))
+XB_CallDColor(rgb(0, 255, 0))
+XB_CallClear()
+
+XB_Print("* ABASIC64 WITH DOS SHELL *", True)
+XB_Print("(C) 2026 AzazelQC", True)
+XB_Print("", True)
+XB_Print("Bytes Free " + str(fre), True)
+XB_Print("", True)
+XB_Print("* READY *", TRUE)
+XB_Print("", True)
+
+While HW.systemRunning
+	XB_Print("", True)
+	cmdLine = Trim(XB_Input("$ "))
+    If Len(cmdLine) = 0 Then Continue While
+
+    ' 1. Line-numbered TI Extended BASIC program entry (e.g. 10 PRINT "HI")
+    lineNum = Val(cmdLine)
+    If lineNum >= 1 And lineNum <= 9999 Then
+        sp1 = InStr(cmdLine, " ")
+        If sp1 = 0 Then
+            progLines(lineNum) = "" ' Delete line
+        Else
+            progLines(lineNum) = Trim(Mid(cmdLine, sp1 + 1))
+        End If
+        Continue While
+    End If
+
+    ' 2. Split command verb and up to two arguments
+    sp1 = InStr(cmdLine, " ")
+    If sp1 = 0 Then
+        verb = UCase(cmdLine) : arg1 = "" : arg2 = ""
+    Else
+        verb = UCase(Left(cmdLine, sp1 - 1))
+        Dim As String rest = Trim(Mid(cmdLine, sp1 + 1))
+        sp2 = InStr(rest, " ")
+        If sp2 = 0 Then
+            arg1 = rest : arg2 = ""
+        Else
+            arg1 = Left(rest, sp2 - 1)
+            arg2 = Trim(Mid(rest, sp2 + 1))
+        End If
+    End If
+
+    ' 3. Dispatch UNIX + ABASIC + TI Shell Commands
+    Select Case verb
+        Case "LS", "DIR"
+            XB_CallDir(arg1)
+        Case "CD", "CHDIR"
+            XB_CallChdir(arg1)
+            If xbLastErr <> 0 Then XB_Print("CD ERROR")
+        Case "PWD"
+            XB_Print(XB_SwapDotsAndSlashes(CurDir))
+        Case "MKDIR"
+            XB_CallMkdir(arg1)
+        Case "RMDIR"
+            XB_CallRmdir(arg1)
+        Case "RM", "DELETE"
+            XB_Delete(arg1)
+            If xbLastErr = 1 Then XB_Print("FILE PROTECTED")
+        Case "CP", "COPY"
+            XB_CallCopy(arg1, arg2)
+        Case "MV", "RENAME"
+            XB_CallRename(arg1, arg2)
+        Case "CAT"
+            Dim As Integer f = FreeFile
+            If Open(XB_ToLinuxPath(arg1) For Input As #f) = 0 Then
+                Dim As String ln
+                While Not Eof(f)
+                    Line Input #f, ln
+                    XB_Print(ln)
+                Wend
+                Close #f
+            Else
+                XB_Print("FILE NOT FOUND")
+            End If
+        Case "CLEAR"
+        	XB_CallClear
+      	Case "NEW"
+            ReDim progLines(1 To 9999)
+            XB_Print("", True)
+            XB_Print("* READY *", True)
+            XB_Print("", True)
+        Case "LIST"
+            For i As Integer = 1 To 9999
+                If Len(progLines(i)) > 0 Then XB_Print(Str(i) + " " + progLines(i))
+            Next i
+        Case "SAVE"
+            Dim As Integer f = FreeFile
+            If Open(XB_ToLinuxPath(arg1) For Output As #f) = 0 Then
+                For i As Integer = 1 To 9999
+                    If Len(progLines(i)) > 0 Then Print #f, Trim(Str(i)) + " " + progLines(i)
+                Next i
+                Close #f
+            Else
+                XB_Print("SAVE ERROR")
+            End If
+		Case "OLD"
+            If Len(arg1) = 0 Then
+                XB_Print("OLD ERROR")
+                Continue While
+            End If
+            ReDim progLines(1 To 9999)
+            Dim As Integer f = FreeFile
+            If Open(XB_ToLinuxPath(arg1) For Input As #f) = 0 Then
+                Dim As String ln
+                While Not Eof(f)
+                    Line Input #f, ln
+                    Dim As Integer n = Val(ln), p = InStr(ln, " ")
+                    If n >= 1 And n <= 9999 And p > 0 Then progLines(n) = Trim(Mid(ln, p + 1))
+                Wend
+                Close #f
+            Else
+                XB_Print("OLD ERROR")
+            End If
+
+			Case "RUN"
+            Dim As Integer f = FreeFile, lineCount = 0
+            If Open("/tmp/xb_run.xb" For Output As #f) <> 0 Then
+                XB_Print("RUN: TEMP FILE ERROR")
+                Continue While
+            End If
+            For i As Integer = 1 To 9999
+                If Len(progLines(i)) > 0 Then
+                    Print #f, Trim(Str(i)) + " " + progLines(i)
+                    lineCount += 1
+                End If
+            Next i
+            Close #f
+
+            If lineCount = 0 Then
+                XB_Print("NO PROGRAM")
+                Continue While
+            End If
+
+            If FileExists("/tmp/xb_run_bin") Then Kill "/tmp/xb_run_bin"
+            Shell("/usr/local/src/basic/xbc/xbc /tmp/xb_run.xb /tmp/xb_run_bin >/tmp/xb_err.txt 2>&1")
+            If FileExists("/tmp/xb_run_bin") Then
+                If FileExists("/tmp/xb_run_bin") Then Shell("/tmp/xb_run_bin --no-splash")
+            Else
+                Dim As Integer errLine = 0, fbLine = 0
+                Dim As Integer ef = FreeFile
+                If Open("/tmp/xb_err.txt" For Input As #ef) = 0 Then
+                    Dim As String eln
+                    While Not Eof(ef)
+                        Line Input #ef, eln
+                        Dim As Integer p1 = InStr(eln, "xb_converted_program.bi(")
+                        If p1 > 0 Then
+                            fbLine = Val(Mid(eln, p1 + 24))
+                            Exit While
+                        End If
+                    Wend
+                    Close #ef
+                End If
+
+                If fbLine > 0 Then
+                    Dim As Integer pf = FreeFile, curFbLine = 0
+                    If Open("/usr/local/src/basic/xbc/trans_code/xb_converted_program.bi" For Input As #pf) = 0 Then
+                        Dim As String pln
+                        While Not Eof(pf) AndAlso curFbLine < fbLine
+                            Line Input #pf, pln
+                            curFbLine += 1
+                            Dim As String t = Trim(pln)
+                            If Left(t, 2) = "L_" AndAlso InStr(t, ":") > 2 AndAlso Left(t, 6) <> "L_RET_" AndAlso Left(t, 6) <> "L_GOSU" AndAlso Left(t, 6) <> "L_PROG" Then
+                                errLine = Val(Mid(t, 3))
+                            End If
+                        Wend
+                        Close #pf
+                    End If
+                End If
+
+                If errLine > 0 Then
+                    XB_Print("SYNTAX ERROR IN " + Trim(Str(errLine)))
+                Else
+                    XB_Print("SYNTAX ERROR")
+                End If
+            End If
+
+        Case "BYE", "EXIT"
+            HW.systemRunning = False
+        Case "UNAME"
+            Dim As String uArgs = Trim(arg1 + " " + arg2)
+            If Len(uArgs) = 0 Then uArgs = "-a"
+            Dim As Integer f = FreeFile
+            If Open Pipe("uname " + uArgs For Input As #f) = 0 Then
+                Dim As String ln
+                While Not Eof(f)
+                    Line Input #f, ln
+                    XB_Print(ln)
+                Wend
+                Close #f
+            Else
+                XB_Print("uname: execution error")
+            End If
+        Case Else
+            XB_Print("SYNTAX ERROR")
+    End Select
+Wend
+

@@ -1,0 +1,36 @@
+#!/bin/bash
+# ABASIC PLUS 64-Bit Transcompiler & Runtime
+# Copyright (C) 2026 azazelqc (ABASIC PLUS Project)
+# Licensed under the GNU General Public License v3.0 or later.
+set -e
+
+if [ -z "$1" ] || [ -z "$2" ]; then
+    echo "Extended Basic Transcompiler - Version 1.0.1 (2026-12-02), built for linux-x86_64 (64bit)"
+    echo "Copyright (C) 2026 qzazelqz"
+    echo
+    echo "usage:  xbc  <input_file>  <output_binary>"
+    echo
+    exit 1
+fi
+
+SRC_FILE=$(realpath "$1")
+OUT_FILE=$(realpath -m "$2")
+PUSH_DIR=$(pwd)
+
+cd /opt/xbc || exit 1
+mkdir -p .trans_code
+
+FIRST_LINE=$(head -n 1 "$SRC_FILE" | tr -d ' \t\r')
+if [ "$FIRST_LINE" = "'#RAW_FB" ]; then
+    echo "' RAW_FB mode" > .trans_code/xb_converted_variables.bi
+    echo "' RAW_FB mode" > .trans_code/xb_converted_subs.bi
+    echo "' RAW_FB mode" > .trans_code/xb_converted_data.bi
+    cp "$SRC_FILE" .trans_code/xb_converted_program.bi
+else
+    ./bin/parcer "$SRC_FILE"
+fi
+
+fbc -mt -i inc -i src -i . src/main.bas -x "$OUT_FILE"
+
+cd "$PUSH_DIR" || exit 1
+
