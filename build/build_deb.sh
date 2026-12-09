@@ -35,8 +35,8 @@ cp src/main.bas src/parcer.bas "$STAGING_DIR/opt/xbc/src/"
 cp inc/*.bi "$STAGING_DIR/opt/xbc/inc/"
 cp build/build_deb.sh "$STAGING_DIR/opt/xbc/build/"
 [ -f LICENSE ] && cp LICENSE "$STAGING_DIR/opt/xbc/"
-[ -f README.md ] [ -f README.md ] && cp README.md "$STAGING_DIR/opt/xbc/"[ -f README.md ] && cp README.md "$STAGING_DIR/opt/xbc/" cp README.md "$STAGING_DIR/opt/xbc/"
-[ -f CHANGELOG.md ] [ -f README.md ] && cp README.md "$STAGING_DIR/opt/xbc/"[ -f README.md ] && cp README.md "$STAGING_DIR/opt/xbc/" cp CHANGELOG.md "$STAGING_DIR/opt/xbc/"
+[ -f README.md ] && cp README.md "$STAGING_DIR/opt/xbc/"
+[ -f CHANGELOG.md ] && cp CHANGELOG.md "$STAGING_DIR/opt/xbc/"
 cp -r doc/* "$STAGING_DIR/opt/xbc/doc/" 2>/dev/null || true
 cp -r examples/* "$STAGING_DIR/opt/xbc/examples/" 2>/dev/null || true
 cp tests/test_suite.sh tests/*.bas "$STAGING_DIR/opt/xbc/tests/" 2>/dev/null || true
@@ -150,6 +150,9 @@ fi
 exit 0
 POST_EOF
 
+# Normalize permissions across the entire staging tree
+chmod 755 "$STAGING_DIR"
+chmod -R a+rX "$STAGING_DIR/opt/xbc"
 chmod 755 "$STAGING_DIR/DEBIAN/postinst" \
           "$STAGING_DIR/opt/xbc/bin/xbc" \
           "$STAGING_DIR/opt/xbc/bin/parcer" \
@@ -165,7 +168,7 @@ Version: ${VERSION}
 Section: devel
 Priority: optional
 Architecture: ${ARCH}
-Maintainer: azazelqc <azazelqc@https://github.com>
+Maintainer: azazelqc <azazelqc@github.com>
 Depends: gcc, libc6-dev, curl | wget, xz-utils, libespeak-ng-dev, libpulse-dev, libx11-dev, libxext-dev, libxpm-dev, libxrandr-dev, libxrender-dev, libgl1-mesa-dev, libncurses-dev
 Description: ABASIC PLUS 64-Bit Transcompiler for TI-99/4A & Geneve 9640 BASIC
  Source-to-source BASIC compiler targeting 64-bit Linux native executables
@@ -180,3 +183,4 @@ echo
 echo "=== Package Built Successfully ==="
 echo "Output : $OUT_DEB"
 echo "Install: sudo apt install $OUT_DEB"
+

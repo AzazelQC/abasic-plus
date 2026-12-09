@@ -2,6 +2,11 @@
 
 All notable changes to **ABASIC PLUS 64-Bit Transcompiler (`xbc`)** are documented in this file in accordance with GNU GPL v3 Section 5(a).
 
+### 2026-12-09 — Fixed corrupted build script
+- **Modified by:** azazelqc
+- **Date:** 2026-12-09
+- **Files changed:** `build/build_deb.sh`
+
 ### 2026-12-09 — Corrected Build Script to include Changelogs into git push
 - **Modified by:** azazelqc
 - **Date:** 2026-12-09
