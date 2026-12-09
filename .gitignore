@@ -6,3 +6,4 @@ local_games/
 *.dbg
 grab.txt
 lprint.out
+src/parcer
