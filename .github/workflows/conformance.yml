@@ -1,0 +1,38 @@
+name: Historical Conformance Suite
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  conformance:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build & runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc libc6-dev curl xz-utils \
+            libespeak-ng-dev libpulse-dev libx11-dev libxext-dev \
+            libxpm-dev libxrandr-dev libxrender-dev libgl1-mesa-dev libncurses-dev
+
+      - name: Install FreeBASIC 1.10.1 (x86_64)
+        run: |
+          curl -fL "https://github.com" -o /tmp/fbc.tar.xz
+          tar -xJf /tmp/fbc.tar.xz -C /tmp
+          sudo cp -r /tmp/FreeBASIC-1.10.1-linux-x86_64/* /usr/local/
+
+      - name: Stage /opt/xbc layout
+        run: |
+          sudo mkdir -p /opt/xbc
+          sudo cp -r bin build doc examples inc src tests /opt/xbc/
+          sudo chown -R "$USER":"$USER" /opt/xbc
+
+      - name: Run 5-Tier Historical Conformance Suite
+        run: |
+          bash /opt/xbc/tests/test_suite.sh
