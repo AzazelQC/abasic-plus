@@ -2,6 +2,11 @@
 
 All notable changes to **ABASIC PLUS 64-Bit Transcompiler (`xbc`)** are documented in this file in accordance with GNU GPL v3 Section 5(a).
 
+### 2026-12-10 — Re-introduced error on accident breaking ansi complaince.  fixed
+- **Modified by:** azazelqc
+- **Date:** 2026-12-10
+- **Files changed:** `src/parcer.bak,src/parcer.bas`
+
 ### 2026-12-10 — Ansi Compliance
 - **Modified by:** azazelqc
 - **Date:** 2026-12-10

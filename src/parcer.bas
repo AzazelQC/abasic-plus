@@ -49,7 +49,11 @@ declare function filter_next(ByVal stmt As String) As String
 declare function is_numeric_data_item(byval item as string) as boolean
 declare function filter_data_quotes(byval stmt as string) as string
 declare function filter_for(byval stmt as string) as string
+declare function is_user_sub(byval ident_name as string) as boolean
 
+dim shared as string my_dim_variables(1000)
+dim shared as string user_sub_names(500)
+dim shared as integer user_sub_count = 0
 dim shared as integer total_data_items = 0
 dim shared as integer data_line_nums(1000)
 dim shared as integer data_line_offsets(1000)
@@ -57,12 +61,42 @@ dim shared as integer data_line_count = 0
 dim shared as integer current_option_base = 0
 dim shared as integer my_dim_counter = 0, output_counter, gosub_counter = 0
 
-dim shared as string my_dim_variables(1000)
-
 dim as boolean in_sub = false, in_if_line = false
 dim as string my_input
 
 open command(1) for input  as #1
+
+do while not eof(1)
+    dim as string scan_ln
+    line input #1, scan_ln
+    scan_ln = trim(scan_ln)
+    ' Strip optional leading line number
+    dim as integer d_len = 0
+    do while d_len < len(scan_ln) andalso asc(mid(scan_ln, d_len + 1, 1)) >= 48 andalso asc(mid(scan_ln, d_len + 1, 1)) <= 57
+        d_len += 1
+    loop
+    if d_len > 0 then scan_ln = trim(mid(scan_ln, d_len + 1))
+    ' Check each colon/:: separated statement on the line for SUB <name>
+    if instr(ucase(scan_ln), "SUB ") > 0 then
+        dim as integer sub_pos = instr(ucase(scan_ln), "SUB ")
+        if cbool(sub_pos = 1) orelse cbool(mid(scan_ln, sub_pos - 1, 1) = ":") orelse cbool(mid(scan_ln, sub_pos - 1, 1) = " ") then
+            dim as string after_sub = trim(mid(scan_ln, sub_pos + 4))
+            dim as integer name_end = 1
+            do while name_end <= len(after_sub) andalso is_ident_char(mid(after_sub, name_end, 1)) <> 0
+                name_end += 1
+            loop
+            dim as string sname = ucase(trim(left(after_sub, name_end - 1)))
+            if cbool(len(sname) > 0) andalso cbool(sname <> "END") andalso cbool(sname <> "EXIT") andalso (not is_user_sub(sname)) then
+                user_sub_count += 1
+                user_sub_names(user_sub_count) = sname
+            end if
+        end if
+    end if
+loop
+
+seek #1, 1
+
+
 open ".trans_code/xb_converted_program.bi" for output as #2
 open ".trans_code/xb_converted_variables.bi" for output as #3
 open ".trans_code/xb_converted_subs.bi" for output as #4
@@ -317,7 +351,8 @@ do while cbool(not eof(1)) orelse have_pending
 
 		' 5. Filter $ string variables -> xb_string_* and arrays -> xb_arr_*
 		stmt = filter_variables(stmt)
-		if ucase(left(stmt, 4)) <> "SUB " andalso ucase(left(stmt, 5)) <> "CALL " andalso instr(stmt, "=") > 0 then if ucase(left(stmt, 4)) <> "SUB " andalso ucase(left(stmt, 5)) <> "CALL " andalso instr(stmt, "=") > 0 then stmt = filter_array_names(stmt)
+'		if ucase(left(stmt, 4)) <> "SUB " andalso ucase(left(stmt, 5)) <> "CALL " andalso instr(stmt, "=") > 0 then if ucase(left(stmt, 4)) <> "SUB " andalso ucase(left(stmt, 5)) <> "CALL " andalso instr(stmt, "=") > 0 then stmt = filter_array_names(stmt)
+		if ucase(left(stmt, 4)) <> "SUB " andalso ucase(left(stmt, 5)) <> "CALL " then stmt = filter_array_names(stmt)
 
 		' 5b. Extract user SUB ... SUBEND definitions to xb_converted_subs.bi (#4)
 		if ucase(left(stmt, 4)) = "SUB " then
@@ -2330,12 +2365,14 @@ function filter_array_names(byval s as string) as string
             loop
 
             if look_p <= len(res) andalso mid(res, look_p, 1) = "(" then
-                ' Check if this is an implicit array (not already prefixed, not FN, not a built-in)
+            	' Check if this is an implicit array (not already prefixed, not FN, not a built-in, not a user SUB)
                 dim as boolean is_prefixed_arr = cbool(left(u_id, 10) = "XB_STRING_") orelse cbool(left(u_id, 7) = "XB_INT_")
-                dim as boolean is_user_arr = cbool(left(u_id, 7) <> "XB_ARR_") andalso cbool(left(u_id, 2) <> "FN") andalso _
+                dim as boolean is_user_arr = (not is_user_sub(u_id)) andalso _
+                              cbool(left(u_id, 7) <> "XB_ARR_") andalso cbool(left(u_id, 2) <> "FN") andalso _
                               (not is_builtin_num_func(u_id)) andalso (not is_keyword_or_func(u_id))
 
                 if is_prefixed_arr orelse is_user_arr then
+
                     dim as string arr_ident = iif(is_prefixed_arr, id_name, "xb_arr_" + id_name)
 
                     ' Auto-DIM implicit arrays to 10 (or 10,10) if not already declared with DIM
@@ -2582,3 +2619,10 @@ function filter_for(byval stmt as string) as string
            "For " + ctrl_var + " = " + start_expr + " To " + lim_var + " Step " + stp_var
 end function
 
+function is_user_sub(byval ident_name as string) as boolean
+    dim as string u = ucase(trim(ident_name))
+    for k as integer = 1 to user_sub_count
+        if user_sub_names(k) = u then return true
+    next k
+    return false
+end function
