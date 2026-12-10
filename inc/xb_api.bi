@@ -31,6 +31,7 @@
 
 Dim Shared As UByte hiResFg = 4 ' Light Green
 Dim Shared As UByte hiResBg = 2 ' Black
+Dim Shared As Long _mi, _mj
 
 Private Sub VDP_DrawHiResCharLocked(ByVal row As Integer, ByVal col As Integer, ByVal ch As UByte)
     Dim As Integer x0 = (col - 1) * 8
@@ -1013,3 +1014,112 @@ Function XB_Tab(ByVal targetCol As Integer) As String
     If pad <= 0 Then Return ""
     Return Space(pad)
 End Function
+
+' ============================================================================
+' 1964 Dartmouth BASIC Matrix Multiplication: MAT C = A * B
+' ============================================================================
+Sub XB_MatMul(A() As Double, B() As Double, C() As Double)
+    Dim As Long r1 = UBound(A, 1)
+    Dim As Long c1 = UBound(A, 2)
+    Dim As Long r2 = UBound(B, 1)
+    Dim As Long c2 = UBound(B, 2)
+
+    If c1 <> r2 Then
+        Print "MAT DIMENSION ERROR IN MULTIPLY"
+        Exit Sub
+    End If
+
+    Dim temp(1 To r1, 1 To c2) As Double
+    Dim As Long i, j, k
+    Dim As Double sum
+
+    For i = 1 To r1
+        For j = 1 To c2
+            sum = 0.0
+            For k = 1 To c1
+                sum += A(i, k) * B(k, j)
+            Next k
+            temp(i, j) = sum
+        Next j
+    Next i
+
+    For i = 1 To r1
+        For j = 1 To c2
+            C(i, j) = temp(i, j)
+        Next j
+    Next i
+End Sub
+
+' ============================================================================
+' 1964 Dartmouth BASIC Matrix Inversion: MAT B = INV(A)
+' Uses Gauss-Jordan elimination with partial pivoting
+' ============================================================================
+Sub XB_MatInv(A() As Double, B() As Double)
+    Dim As Long n = UBound(A, 1)
+    If n <> UBound(A, 2) Then
+        Print "MAT NON-SQUARE ERROR IN INV"
+        Exit Sub
+    End If
+
+    Dim aug(1 To n, 1 To 2 * n) As Double
+    Dim As Long i, j, k, pivot_row
+    Dim As Double max_val, tmp, factor, pivot_val
+
+    ' Build augmented matrix [A | I]
+    For i = 1 To n
+        For j = 1 To n
+            aug(i, j) = A(i, j)
+            aug(i, j + n) = IIf(i = j, 1.0, 0.0)
+        Next j
+    Next i
+
+    ' Forward & backward elimination
+    For i = 1 To n
+        pivot_row = i
+        max_val = Abs(aug(i, i))
+        For k = i + 1 To n
+            If Abs(aug(k, i)) > max_val Then
+                max_val = Abs(aug(k, i))
+                pivot_row = k
+            End If
+        Next k
+
+        If max_val < 1E-12 Then
+            Print "MAT SINGULAR MATRIX ERROR IN INV"
+            Exit Sub
+        End If
+
+        ' Swap rows if needed
+        If pivot_row <> i Then
+            For j = 1 To 2 * n
+                tmp = aug(i, j)
+                aug(i, j) = aug(pivot_row, j)
+                aug(pivot_row, j) = tmp
+            Next j
+        End If
+
+        ' Normalize pivot row
+        pivot_val = aug(i, i)
+        For j = 1 To 2 * n
+            aug(i, j) /= pivot_val
+        Next j
+
+        ' Eliminate column in all other rows
+        For k = 1 To n
+            If k <> i Then
+                factor = aug(k, i)
+                For j = 1 To 2 * n
+                    aug(k, j) -= factor * aug(i, j)
+                Next j
+            End If
+        Next k
+    Next i
+
+    ' Copy inverted right half into destination B
+    For i = 1 To n
+        For j = 1 To n
+            B(i, j) = aug(i, j + n)
+        Next j
+    Next i
+End Sub
+

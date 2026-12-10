@@ -44,6 +44,8 @@ declare function filter_single_colon(byval s as string) as string
 declare function is_builtin_str(byval ident_name as string) as boolean
 declare function is_builtin_num_func(byval name_u as string) as boolean
 declare function filter_array_names(byval s as string) as string
+declare function filter_mat(ByVal stmt As String) As String
+declare function filter_next(ByVal stmt As String) As String
 
 dim shared as integer total_data_items = 0
 dim shared as integer data_line_nums(1000)
@@ -338,8 +340,10 @@ do while cbool(not eof(1)) orelse have_pending
 		' 5c. Expand comma multi-assignments & enforce explicit BEDMAS parentheses
 		stmt = filter_multi_assign(stmt)
 		stmt = filter_reserved_num_vars(stmt)
+		stmt = filter_mat(stmt)
+		stmt = filter_next(stmt)
 		stmt = filter_bedmas(stmt)
-
+		
 		' 6. Collect all remaining numeric variables -> dim as double
 		collect_double_variables(stmt)
 						
@@ -1166,21 +1170,21 @@ function is_keyword_or_func(byval ident_name as string) as boolean
 
         dim as string kw = "|ABS|ACCEPT|ACOS|ALL|AND|AS|ASC|ASIN|AT|ATN|BEEP|BIN|BYREF|BYVAL|" + _
                        "CALL|CASE|CBYTE|CDBL|CHR|CINT|CLNG|CLNGINT|CLOSE|CLS|COLOR|" + _
-                       "COMMAND|CONST|COS|CSNG|CSRLIN|CUBYTE|CUINT|CULNG|CULNGINT|" + _
+                       "COMMAND|CON|CONST|COS|CSNG|CSRLIN|CUBYTE|CUINT|CULNG|CULNGINT|" + _
                        "CUSHORT|DATA|DATE|DEC|DECLARE|DEF|DELETE|DIGIT|DIM|DISPLAY|DO|DOUBLE|ELSE|" + _
                        "ELSEIF|END|ENVIRON|EOF|EQV|ERASE|ERR|ERROR|EXIT|EXP|FALSE|FIX|" + _
-                       "FOR|FORMAT|FUNCTION|GIANT|GOSUB|GOTO|HEX|IF|IMP|INC|INKEY|" + _
+                       "FOR|FORK|FORMAT|FUNCTION|GIANT|GOSUB|GOTO|HEX|IDN|IF|IMP|INC|INV|INKEY|" + _
                        "INLINE|INPUT|INSTR|INSTRI|INSTRREV|INT|IS|LBOUND|LCASE|" + _
                        "LCLIP|LEFT|LEN|LET|LINE|LJUST|LOC|LOCATE|LOF|LOG|LOOP|LSET|" + _
-                       "LTRIM|MAX|MID|MIN|MKB|MKD|MKI|MKL|MKQ|MKS|MOD|NEXT|NOT|NULL|" + _
+                       "LTRIM|MAT|MAX|MID|MIN|MKB|MKD|MKI|MKL|MKQ|MKS|MOD|NEXT|NOT|NULL|" + _
                        "NUMERIC|OCT|OCTO|ON|OPEN|OR|OUT|OUTPUT|PEEK|PI|POKE|POS|PRESERVE|" + _
                        "PRINT|RANDOMIZE|RCLIP|READ|REDIM|REM|RESTORE|RETURN|RIGHT|RINSTR|RINSTRI|" + _
                        "RJUST|RND|ROTL|ROTR|RSET|RTRIM|RUN|SBYTE|SEEK|SEG|SELECT|SGN|" + _
                        "SHARED|SHELL|SHL|SHR|SIN|SINGLE|SIZE|SLEEP|SLONG|SPACE|SPC|" + _
                        "SQR|SSHORT|STATIC|STEP|STOP|STR|STRING|STUFF|SUB|SUBEND|SUBEXIT|" + _
-                       "SWAP|TAB|TALK|TAN|THEN|TIME|TIMER|TO|TRIM|TRUE|UALPHA|UBOUND|" + _
+                       "SWAP|TAB|TALK|TAN|THEN|TIME|TIMER|TO|TRIM|TRN|TRUE|UALPHA|UBOUND|" + _
                        "UBYTE|UCASE|UINTEGER|ULONG|UNTIL|USHORT|VAL|VALIDATE|VERSION|" + _
-                       "WEND|WHILE|WRITE|XLONG|XOR|"
+                       "WEND|WHILE|WRITE|XLONG|XOR|ZER|"
 
     return instr(kw, "|" + u + "|") > 0
 end function
@@ -1206,7 +1210,7 @@ sub collect_double_variables(byval code_line as string)
         end if
 
         if (ch = "'") andalso (not in_quotes) then exit do
-
+		
 	    ' Found start of an identifier (A-Z or _)
 
 		dim as integer code_val = asc(ucase(ch))
@@ -1218,8 +1222,10 @@ sub collect_double_variables(byval code_line as string)
             loop
 
             ident_name = mid(code_line, start_pos, pos_idx - start_pos)
+            if lcase(ident_name) = "_mi" orelse lcase(ident_name) = "_mj" then continue do
+            
             next_ch = mid(ltrim(mid(code_line, pos_idx)), 1, 1)
-
+			
             ' Skip if followed by '(' (array or function) or ':' (label)
 	        ' Skip if followed by '(' (array or function) or ':' (label)
 	        if (next_ch <> "(") andalso (next_ch <> ":") then
@@ -2240,7 +2246,7 @@ end function
 
 function is_builtin_num_func(byval name_u as string) as boolean
     dim as string funcs = "|ABS|ACOS|ASC|ASIN|ATN|CBYTE|CDBL|CINT|CLNG|CLNGINT|COS|CSNG|" + _
-                          "CUBYTE|CUINT|CULNG|CULNGINT|CUSHORT|EXP|FIX|FRE|FRAC|HEX|INT|" + _
+                          "CUBYTE|CUINT|CULNG|CULNGINT|CUSHORT|EXP|FIX|FORK|FRE|FRAC|HEX|INT|" + _
                           "LEN|LOC|LOF|LOG|OCT|PEEK|POS|RGB|RND|RPT|SEG|SGN|SIN|SPC|SQR|STRING|" + _
                           "TAB|TAN|TIMER|VAL|"
     return instr(funcs, "|" + name_u + "|") > 0
@@ -2293,4 +2299,105 @@ function filter_array_names(byval s as string) as string
 
     return res
 end function
+
+Function xb_mat_name(ByVal rawName As String) As String
+    Dim n As String = Trim(rawName)
+    If Left(LCase(n), 7) <> "xb_arr_" Then Return "xb_arr_" + n
+    Return n
+End Function
+
+Function filter_mat(ByVal stmt As String) As String
+    Dim s As String = Trim(stmt)
+    If UCase(Left(s, 4)) <> "MAT " Then Return stmt
+
+    Dim body As String = Trim(Mid(s, 5))
+    Dim eqPos As Long = InStr(body, "=")
+    If eqPos = 0 Then Return stmt
+
+    Dim dst As String = xb_mat_name(Left(body, eqPos - 1))
+    Dim rhs As String = Trim(Mid(body, eqPos + 1))
+    Dim uRhs As String = UCase(rhs)
+
+    ' --- MAT A = ZER / CON / IDN ---
+    If uRhs = "ZER" Then
+        Return "For _mi = 1 To UBound(" & dst & ",1): For _mj = 1 To UBound(" & dst & ",2): " & dst & "(_mi,_mj) = 0: Next _mj: Next _mi"
+    ElseIf uRhs = "CON" Then
+        Return "For _mi = 1 To UBound(" & dst & ",1): For _mj = 1 To UBound(" & dst & ",2): " & dst & "(_mi,_mj) = 1: Next _mj: Next _mi"
+    ElseIf uRhs = "IDN" Then
+        Return "For _mi = 1 To UBound(" & dst & ",1): For _mj = 1 To UBound(" & dst & ",2): " & dst & "(_mi,_mj) = IIf(_mi=_mj, 1, 0): Next _mj: Next _mi"
+    End If
+
+    ' --- MAT B = INV(A) ---
+    If Left(uRhs, 4) = "INV(" And Right(uRhs, 1) = ")" Then
+        Dim src As String = xb_mat_name(Mid(rhs, 5, Len(rhs) - 5))
+        Return "XB_MatInv(" & src & "(), " & dst & "())"
+    End If
+
+    ' --- MAT B = TRN(A) ---
+    If Left(uRhs, 4) = "TRN(" And Right(uRhs, 1) = ")" Then
+        Dim src As String = xb_mat_name(Mid(rhs, 5, Len(rhs) - 5))
+        Return "For _mi = 1 To UBound(" & dst & ",1): For _mj = 1 To UBound(" & dst & ",2): " & dst & "(_mi,_mj) = " & src & "(_mj,_mi): Next _mj: Next _mi"
+    End If
+
+    ' --- MAT R = (scalar) * M ---
+    Dim starPos As Long = InStr(rhs, "*")
+    If starPos > 0 And InStr(rhs, "(") > 0 Then
+        Dim leftOp As String = Trim(Left(rhs, starPos - 1))
+        Dim rightOp As String = Trim(Mid(rhs, starPos + 1))
+        If Left(leftOp, 1) = "(" And Right(rightOp, 1) = ")" And InStr(rightOp, "(") = 0 Then
+            leftOp = Mid(leftOp, 2)
+            rightOp = Left(rightOp, Len(rightOp) - 1)
+        End If
+        rightOp = xb_mat_name(rightOp)
+        Return "For _mi = 1 To UBound(" & dst & ",1): For _mj = 1 To UBound(" & dst & ",2): " & dst & "(_mi,_mj) = " & leftOp & " * " & rightOp & "(_mi,_mj): Next _mj: Next _mi"
+    End If
+
+    ' --- MAT C = A * B (Matrix Multiplication) ---
+    If starPos > 0 Then
+        Dim aMat As String = xb_mat_name(Left(rhs, starPos - 1))
+        Dim bMat As String = xb_mat_name(Mid(rhs, starPos + 1))
+        Return "XB_MatMul(" & aMat & "(), " & bMat & "(), " & dst & "())"
+    End If
+
+    ' --- MAT C = A + B or A - B ---
+    Dim plusPos As Long = InStr(rhs, "+")
+    If plusPos > 0 Then
+        Dim aMat As String = xb_mat_name(Left(rhs, plusPos - 1))
+        Dim bMat As String = xb_mat_name(Mid(rhs, plusPos + 1))
+        Return "For _mi = 1 To UBound(" & dst & ",1): For _mj = 1 To UBound(" & dst & ",2): " & dst & "(_mi,_mj) = " & aMat & "(_mi,_mj) + " & bMat & "(_mi,_mj): Next _mj: Next _mi"
+    End If
+
+    Dim minusPos As Long = InStr(rhs, "-")
+    If minusPos > 0 Then
+        Dim aMat As String = xb_mat_name(Left(rhs, minusPos - 1))
+        Dim bMat As String = xb_mat_name(Mid(rhs, minusPos + 1))
+        Return "For _mi = 1 To UBound(" & dst & ",1): For _mj = 1 To UBound(" & dst & ",2): " & dst & "(_mi,_mj) = " & aMat & "(_mi,_mj) - " & bMat & "(_mi,_mj): Next _mj: Next _mi"
+    End If
+
+    Return stmt
+End Function
+
+Function filter_next(ByVal stmt As String) As String
+    Dim s As String = Trim(stmt)
+    If UCase(Left(s, 5)) <> "NEXT " Then Return stmt
+    Dim rest As String = Trim(Mid(s, 6))
+    If InStr(rest, ",") = 0 Then Return stmt
+
+    Dim out_str As String = "", part As String = ""
+    For k As Integer = 1 To Len(rest) + 1
+        Dim ch As String = IIf(k <= Len(rest), Mid(rest, k, 1), ",")
+        If ch = "," Then
+            part = Trim(part)
+            If Len(part) > 0 Then
+                If Len(out_str) > 0 Then out_str += " : "
+                out_str += "Next " + part
+            End If
+            part = ""
+        Else
+            part += ch
+        End If
+    Next k
+    Return out_str
+End Function
+
 

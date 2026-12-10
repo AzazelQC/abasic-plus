@@ -96,6 +96,7 @@ Extern "C"
     Declare Function posix_signal Alias "signal" (ByVal sig As Long, ByVal handler As Sub CDecl (ByVal As Long)) As Any Ptr
     Declare Function posix_alarm Alias "alarm" (ByVal seconds As ULong) As ULong
     Declare Sub posix_exit Alias "_exit" (ByVal status As Long)
+    Declare Function posix_fork Alias "fork" () As Long
 End Extern
 
 Const SIGINT  = 2
@@ -527,3 +528,6 @@ Function XB_IsChannelOpen(ByVal ch As Integer) As Boolean
     Return XB_Channels(ch).isOpen
 End Function
 
+Function XB_Fork() As Long
+    Return posix_fork()
+End Function
