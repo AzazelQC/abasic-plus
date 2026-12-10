@@ -2,6 +2,11 @@
 
 All notable changes to **ABASIC PLUS 64-Bit Transcompiler (`xbc`)** are documented in this file in accordance with GNU GPL v3 Section 5(a).
 
+### 2026-12-10 — Ansi Compliance
+- **Modified by:** azazelqc
+- **Date:** 2026-12-10
+- **Files changed:** `bin/xbc,inc/xb_api.bi src/parcer.bas,tests/compile_results.log`
+
 ### 2026-12-09 — feat: add 1964 Dartmouth MAT algebra, multi-var NEXT, and POSIX FORK support
 - **Modified by:** azazelqc
 - **Date:** 2026-12-09

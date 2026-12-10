@@ -1,0 +1,430 @@
+Starting batch compilation of 213 files...
+==================================================
+[FAIL] P001.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P002.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P003.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P004.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P005.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P006.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P007.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P008.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P009.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P010.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P011.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P012.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P013.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P014.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P015.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P016.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P017.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P018.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P019.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P020.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P021.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P022.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P023.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P024.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P025.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P026.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P027.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P028.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P029.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P030.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P031.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P032.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P033.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P034.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P035.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P036.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P037.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P038.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P039.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P040.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P041.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P042.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P043.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P044.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P045.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P046.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P047.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P048.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P049.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P050.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P051.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P052.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P053.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P054.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P055.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P056.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P057.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P058.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P059.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P060.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P061.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P062.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P063.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P064.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P065.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P066.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P067.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P068.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P069.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P070.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P071.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P072.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P073.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P074.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P075.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P076.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P077.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P078.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P079.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P080.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P081.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P082.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P083.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P084.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P085.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P086.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P087.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P088.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P089.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P090.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P091.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P092.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P093.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P094.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P095.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P096.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P097.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P098.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P099.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P100.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P101.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P102.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P103.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P104.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P105.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P106.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P107.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P108.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P109.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P110.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P111.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P112.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P113.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P114.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P115.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P116.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P117.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P118.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P119.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P120.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P121.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P122.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P123.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P124.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P125.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P126.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P127.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P128.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P129.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P130.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P131.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P132.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P133.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P134.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P135.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P136.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P137.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P138.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P139.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P140.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P141.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P142.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P143.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P144.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P145.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P146.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P147.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P148.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P149.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P150.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P151.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P152.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P153.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P154.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P155.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P156.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P157.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P158.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P159.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P160.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P161.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P162.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P163.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P164.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P165.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P166.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P167.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P168.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P169.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P170.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P171.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P172.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P173.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P174.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P175.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P176.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P177.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P178.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P179.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P180.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P181.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P182.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P183.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P184.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P185.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P186.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P187.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P188.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P189.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P190.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P191.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P192.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P193.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P194.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P195.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P196.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P197.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P198.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P199.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P200.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P201.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P202.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P203.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P204.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P205.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P206.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P207.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] P208.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] pow.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] printab.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] printspc.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] table.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+[FAIL] truend.BAS
+       Error: ./build_world.sh: line 30: /opt/xbc /xbc: No such file or directory
+==================================================
+Summary: 0 Passed | 213 Failed | 213 Total

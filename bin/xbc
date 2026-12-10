@@ -1,12 +1,9 @@
 #!/bin/bash
-# ABASIC PLUS 64-Bit Transcompiler & Runtime
-# Copyright (C) 2026 azazelqc (ABASIC PLUS Project)
-# Licensed under the GNU General Public License v3.0 or later.
 set -e
 
 if [ -z "$1" ] || [ -z "$2" ]; then
     echo "Extended Basic Transcompiler - Version 1.0.1 (2026-12-02), built for linux-x86_64 (64bit)"
-    echo "Copyright (C) 2026 qzazelqz"
+    echo "Copyright (C) 2026 Vinessa Chapman"
     echo
     echo "usage:  xbc  <input_file>  <output_binary>"
     echo

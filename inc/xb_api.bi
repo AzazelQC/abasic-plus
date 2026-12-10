@@ -260,15 +260,39 @@ Sub XB_CallVChar(row As Integer, col As Integer, ch As UByte, count As Integer =
     MutexUnlock(HW.mutex)
 End Sub
 
-Sub XB_Print(ByVal text As String, ByVal newLine As Boolean = True)
+Dim Shared As Integer xbHeadlessCol = 1
+Const XB_HEADLESS_MARGIN = 70
+Const XB_HEADLESS_ZONE   = 14
 
+Sub XB_HeadlessEmitChar(ByVal ch As UByte)
+    If ch = 10 Then
+        fprintf(stdout, !"\n")
+        xbHeadlessCol = 1
+    ElseIf ch >= 32 Then
+        If xbHeadlessCol > XB_HEADLESS_MARGIN Then
+            fprintf(stdout, !"\n")
+            xbHeadlessCol = 1
+        End If
+        fputc(ch, stdout)
+        xbHeadlessCol += 1
+    End If
+End Sub
+
+Sub XB_Print(ByVal text As String, ByVal newLine As Boolean = True)
     If HW.headless Then
+        If Len(text) > 0 AndAlso Len(text) <= XB_HEADLESS_MARGIN Then
+            If xbHeadlessCol > 1 AndAlso (xbHeadlessCol + Len(text) - 1 > XB_HEADLESS_MARGIN) Then
+                XB_HeadlessEmitChar(10)
+            End If
+        End If
+        For i As Integer = 1 To Len(text)
+            XB_HeadlessEmitChar(Asc(Mid(text, i, 1)))
+        Next i
         If newLine Then
-            fprintf(stdout, !"%s\n", StrPtr(text))
-        Else
-            fprintf(stdout, "%s", StrPtr(text))
+            XB_HeadlessEmitChar(10)
         End If
         fflush(stdout)
+        Exit Sub
     End If
 
     MutexLock(HW.mutex)
@@ -276,12 +300,11 @@ Sub XB_Print(ByVal text As String, ByVal newLine As Boolean = True)
         Dim As Integer maxCols = vdpHiResBuffer->width \ 8
         Dim As Integer maxRows = vdpHiResBuffer->height \ 16
 
-     	For i As Integer = 1 To Len(text)
+        For i As Integer = 1 To Len(text)
             Dim As UByte ch = Asc(Mid(text, i, 1))
             If ch = 10 Then
                 xbCursorCol = 1 : xbCursorRow += 1
-                
-			ElseIf ch = 8 Then
+            ElseIf ch = 8 Then
                 If xbCursorCol > 1 Then xbCursorCol -= 1
                 Continue For
             ElseIf ch >= 32 Then
@@ -334,12 +357,31 @@ Sub XB_Print(ByVal text As String, ByVal newLine As Boolean = True)
     MutexUnlock(HW.mutex)
 End Sub
 
+Sub XB_PrintComma()
+    If HW.headless Then
+        Dim As Integer lastZoneStart = XB_HEADLESS_MARGIN - XB_HEADLESS_ZONE + 1
+        If xbHeadlessCol >= lastZoneStart Then
+            XB_HeadlessEmitChar(10)
+        Else
+            Dim As Integer nextZone = ((xbHeadlessCol - 1) \ XB_HEADLESS_ZONE + 1) * XB_HEADLESS_ZONE + 1
+            While xbHeadlessCol < nextZone
+                XB_HeadlessEmitChar(32)
+            Wend
+        End If
+        fflush(stdout)
+        Exit Sub
+    End If
+    Dim As Integer curCol = IIf(HW.gfxMode = 0, xbCursorCol - 2, xbCursorCol)
+    Dim As Integer pad = 14 - ((curCol - 1) Mod 14)
+    If pad <= 0 Then pad = 14
+    XB_Print(Space(pad), False)
+End Sub
+
 Function XB_GetKey() As String
     Dim As String k = ""
     MutexLock(HW.mutex)
     If HW.keyLen > 0 Then
         k = Left(HW.keyQueue, 1)
-        ' Clear the remaining buffer immediately so queued key-repeats don't linger!
         HW.keyQueue = ""
         HW.keyLen = 0
     End If
@@ -347,8 +389,98 @@ Function XB_GetKey() As String
     Return k
 End Function
 
-Function XB_Input(ByVal prompt As String = "? ") As String
+Dim Shared As Double xbInputNums(64)
+Dim Shared As String xbInputStrs(64)
+
+Function XB_IsStrictAnsiNumber(ByVal s As String, ByRef outVal As Double) As Boolean
+    Dim As String t = Trim(s)
+    Dim As Integer n = Len(t)
+    If n = 0 Then Return False
+
+    Dim As Integer i = 1
+    Dim As String c = Mid(t, i, 1)
+    If c = "+" OrElse c = "-" Then i += 1
+
+    Dim As Integer intDigits = 0
+    While i <= n
+        c = Mid(t, i, 1)
+        If c >= "0" AndAlso c <= "9" Then
+            intDigits += 1
+            i += 1
+        Else
+            Exit While
+        End If
+    Wend
+
+    Dim As Integer fracDigits = 0
+    If i <= n AndAlso Mid(t, i, 1) = "." Then
+        i += 1
+        While i <= n
+            c = Mid(t, i, 1)
+            If c >= "0" AndAlso c <= "9" Then
+                fracDigits += 1
+                i += 1
+            Else
+                Exit While
+            End If
+        Wend
+    End If
+
+    If intDigits + fracDigits = 0 Then Return False
+
+    If i <= n Then
+        c = Mid(t, i, 1)
+        If c <> "E" AndAlso c <> "e" Then Return False
+        i += 1
+        If i <= n Then
+            c = Mid(t, i, 1)
+            If c = "+" OrElse c = "-" Then i += 1
+        End If
+        Dim As Integer expDigits = 0
+        While i <= n
+            c = Mid(t, i, 1)
+            If c >= "0" AndAlso c <= "9" Then
+                expDigits += 1
+                i += 1
+            Else
+                Return False
+            End If
+        Wend
+        If expDigits = 0 Then Return False
+    End If
+
+    If i <= n Then Return False
+
+    Dim As String norm = ""
+    For k As Integer = 1 To n
+        Dim As String ck = Mid(t, k, 1)
+        If ck = "E" Then ck = "e"
+        norm += ck
+    Next k
+
+    Dim As Double v = Val(norm)
+    If v <> v OrElse Abs(v) > 1.0e38 Then Return False
+    outVal = v
+    Return True
+End Function
+
+Function XB_ReadRawInputLine(ByVal prompt As String) As String
     If Len(prompt) > 0 Then XB_Print(prompt, False)
+
+    If HW.headless Then
+        Dim As ZString * 4096 zbuf
+        If fgets(@zbuf, 4096, stdin) = 0 Then
+            HW.systemRunning = False
+            Return ""
+        End If
+        Dim As String lineIn = zbuf
+        While Len(lineIn) > 0 AndAlso (Right(lineIn, 1) = Chr(10) OrElse Right(lineIn, 1) = Chr(13))
+            lineIn = Left(lineIn, Len(lineIn) - 1)
+        Wend
+        xbHeadlessCol = 1
+        Return lineIn
+    End If
+
     Dim As String lineBuf = ""
     Dim As Double blinkTimer = Timer
     Dim As Boolean cursorOn = True
@@ -407,7 +539,104 @@ Function XB_Input(ByVal prompt As String = "? ") As String
         End If
         Sleep 10, 1
     Wend
-    Return lineBuf
+    Return ""
+End Function
+
+Sub XB_InputAnsi(ByVal prompt As String, ByVal typeMask As String)
+    Dim As Integer expected = Len(typeMask)
+    Dim As String curPrompt = prompt
+
+    While HW.systemRunning
+        Dim As String raw = XB_ReadRawInputLine(curPrompt)
+        If Not HW.systemRunning Then Exit Sub
+
+        Dim As Integer fieldCount = 0
+        Dim As String rawFields(64)
+        Dim As Boolean ok = True
+        Dim As Boolean inQ = False
+        Dim As String cur = ""
+
+        If Len(Trim(raw)) = 0 Then
+            ok = False
+        Else
+            For idx As Integer = 1 To Len(raw) + 1
+                Dim As String ch = IIf(idx <= Len(raw), Mid(raw, idx, 1), ",")
+                If ch = Chr(34) Then
+                    inQ = Not inQ
+                    cur += ch
+                ElseIf ch = "," AndAlso (Not inQ) Then
+                    fieldCount += 1
+                    If fieldCount > 64 Then ok = False : Exit For
+                    rawFields(fieldCount) = cur
+                    cur = ""
+                Else
+                    cur += ch
+                End If
+            Next idx
+            If inQ Then ok = False
+        End If
+
+        If ok AndAlso fieldCount <> expected Then
+            ok = False
+        End If
+
+        If ok Then
+            For i As Integer = 1 To expected
+                Dim As String fRaw = rawFields(i)
+                Dim As String fTrim = Trim(fRaw)
+                Dim As String vType = Mid(typeMask, i, 1)
+
+                If vType = "N" Then
+                    If InStr(fTrim, Chr(34)) > 0 Then ok = False : Exit For
+                    Dim As Double numVal = 0
+                    If Not XB_IsStrictAnsiNumber(fTrim, numVal) Then
+                        ok = False : Exit For
+                    End If
+                    xbInputNums(i) = numVal
+                Else
+                    If Left(fTrim, 1) = Chr(34) Then
+                        If Len(fTrim) < 2 OrElse Right(fTrim, 1) <> Chr(34) Then
+                            ok = False : Exit For
+                        End If
+                        Dim As String inner = Mid(fTrim, 2, Len(fTrim) - 2)
+                        If InStr(inner, Chr(34)) > 0 Then
+                            ok = False : Exit For
+                        End If
+                        If Len(inner) > 255 Then
+                            ok = False : Exit For
+                        End If
+                        xbInputStrs(i) = inner
+                    Else
+                        If Len(fTrim) = 0 Then ok = False : Exit For
+                        If InStr(fTrim, Chr(34)) > 0 OrElse InStr(fTrim, "?") > 0 OrElse _
+                           InStr(fTrim, ";") > 0 OrElse InStr(fTrim, "*") > 0 Then
+                            ok = False : Exit For
+                        End If
+                        If Len(fTrim) > 255 Then ok = False : Exit For
+                        xbInputStrs(i) = fTrim
+                    End If
+                End If
+            Next i
+        End If
+
+        If ok Then Exit Sub
+
+        XB_Print("?REDO", True)
+        curPrompt = "? "
+    Wend
+End Sub
+
+Function XB_InputGetNum(ByVal idx As Integer) As Double
+    Return xbInputNums(idx)
+End Function
+
+Function XB_InputGetStr(ByVal idx As Integer) As String
+    Return xbInputStrs(idx)
+End Function
+
+Function XB_Input(ByVal prompt As String = "? ") As String
+    XB_InputAnsi(prompt, "S")
+    Return xbInputStrs(1)
 End Function
 
 Sub XB_DisplayAt(ByVal row As Integer, ByVal col As Integer, ByVal text As String, ByVal fieldSize As Integer = 0)
@@ -1008,6 +1237,19 @@ Sub XB_CallPeek(ByVal addr As Integer, ByRef outVal As Double)
 End Sub
 
 Function XB_Tab(ByVal targetCol As Integer) As String
+    If HW.headless Then
+        Dim As Integer n = Int(targetCol + 0.5)
+        If n < 1 Then n = 1
+        If n > XB_HEADLESS_MARGIN Then
+            n = n - XB_HEADLESS_MARGIN * Int((n - 1) / XB_HEADLESS_MARGIN)
+        End If
+        If n < xbHeadlessCol Then
+            XB_HeadlessEmitChar(10)
+        End If
+        Dim As Integer pad = n - xbHeadlessCol
+        If pad <= 0 Then Return ""
+        Return Space(pad)
+    End If
     Dim As Integer curCol = xbCursorCol
     Dim As Integer effTarget = IIf(HW.gfxMode = 0, targetCol + 2, targetCol)
     Dim As Integer pad = effTarget - curCol
