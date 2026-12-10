@@ -2,6 +2,11 @@
 
 All notable changes to **ABASIC PLUS 64-Bit Transcompiler (`xbc`)** are documented in this file in accordance with GNU GPL v3 Section 5(a).
 
+### 2026-12-10 — Add ANSI X3.113-1987 (Full BASIC) conformance support and compliance suite
+- **Modified by:** azazelqc
+- **Date:** 2026-12-10
+- **Files changed:** `src/parcer.bas,src/parcer.bas.bak src/parcer.bas.bak2,src/parcer.bas.bak3 src/parcer.bas.bak4`
+
 ### 2026-12-10 — Re-introduced error on accident breaking ansi complaince.  fixed
 - **Modified by:** azazelqc
 - **Date:** 2026-12-10
