@@ -2492,14 +2492,28 @@ function filter_single_colon(byval s as string) as string
                     continue do
                 end if
 
-                ' Preserve #ch: in OPEN/PRINT/INPUT/LINPUT #n:...
+                ' Preserve #ch: in OPEN/PRINT/INPUT/LINPUT #n:... and TI XB INPUT "PROMPT": var
                 dim as string before_c = trim(left(res, i - 1))
-                dim as integer hash_p = instrrev(before_c, "#")
                 dim as boolean is_chan_colon = false
+
+                ' 1. Channel colon (#1:A$), ensuring no ':' or spaces sit between # and this :
+                dim as integer hash_p = instrrev(before_c, "#")
                 if hash_p > 0 then
                     dim as string after_hash = trim(mid(before_c, hash_p + 1))
-                    if len(after_hash) > 0 andalso val(after_hash) > 0 then
+                    if len(after_hash) > 0 andalso instr(after_hash, ":") = 0 andalso instr(after_hash, " ") = 0 then
                         is_chan_colon = true
+                    end if
+                end if
+
+                ' 2. TI Extended BASIC INPUT "PROMPT": var / LINPUT "PROMPT": var
+                if not is_chan_colon andalso right(before_c, 1) = chr(34) then
+                    dim as integer open_q = instrrev(before_c, chr(34), len(before_c) - 1)
+                    if open_q > 1 then
+                        dim as string kw_part = ucase(trim(left(before_c, open_q - 1)))
+                        if kw_part = "INPUT" orelse kw_part = "LINPUT" orelse _
+                           right(kw_part, 6) = " INPUT" orelse right(kw_part, 7) = " LINPUT" then
+                            is_chan_colon = true
+                        end if
                     end if
                 end if
 
