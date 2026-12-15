@@ -2,6 +2,11 @@
 
 All notable changes to **ABASIC PLUS 64-Bit Transcompiler (`xbc`)** are documented in this file in accordance with GNU GPL v3 Section 5(a).
 
+### 2026-12-15 — Added comments in main.bas about developed with ai assistance
+- **Modified by:** azazelqc
+- **Date:** 2026-12-15
+- **Files changed:** `src/main.bas`
+
 ### 2026-12-15 — Ensured greater ANSI compliance and corrected Call Graphics(4) for multicolor sprites
 - **Modified by:** azazelqc
 - **Date:** 2026-12-15
