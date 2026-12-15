@@ -110,6 +110,7 @@ Sub XB_ShowSplashScreen( _
 	End If
 End Sub
 
+#include once ".trans_code/xb_converted_declare_subs.bi"
 #include once ".trans_code/xb_converted_variables.bi"
 #include once ".trans_code/xb_converted_subs.bi"
 #include once ".trans_code/xb_converted_data.bi"
@@ -119,31 +120,67 @@ Sub InterpreterThread(ByVal param As Any Ptr)
 	dim as integer my_counter = 0, feedback_counter = 0, xb_program_counter
 	Dim As String allArgs = UCase(Command())
     Dim As Boolean isHeadless = HW.headless OrElse (InStr(allArgs, "--HEADLESS") > 0)
-    Dim As Boolean noSplash   = isHeadless OrElse (InStr(allArgs, "--NO-SPLASH") > 0)
+    Dim As Boolean Splash   = NOT isHeadless OrElse (InStr(allArgs, "--SPLASH") > 0)
     Dim As Boolean silentExit = isHeadless OrElse (InStr(allArgs, "--SILENT-EXIT") > 0)
+    Dim As Boolean isANSI = (InStr(allArgs, "--ANSI-BASIC") > 0)
+    Dim As Boolean ADVStart = (InStr(allArgs, "--ABASIC") > 0)
+    Dim As Boolean TIStart = (InStr(allArgs, "--TI-BASIC") > 0)
 
-    If not noSplash Then
-		' Show customizable Master Title Screen + authentic boot beep
-		XB_ShowSplashScreen( _
-		    "GNU LINUX", _
-		    "PERSONAL COMPUTER", _
-		    "ABASIC PLUS 64 BIT COMPILER", _
-		    chr(55) + "2026  ABASIC PLUS PROJECT", _
-		    "READY PRESS ANY KEY TO BEGIN", _
-		    True, _   ' True = wait for key press; False = auto-advance after holdMs
-		    1500 _
-		)
+    HW.ansi_basic = isANSI
+    	
+	XB_InitText() 
+	If TIStart Then
+        If Splash Then
+            XB_ShowSplashScreen( _
+                "GNU LINUX", _
+                "PERSONAL COMPUTER", _
+                "ABASIC PLUS 64 BIT COMPILER", _
+                Chr(55) + "2026  ABASIC PLUS PROJECT", _
+                "READY PRESS ANY KEY TO BEGIN", _
+                True, _
+                1500 _
+            )
+        End If
+        XB_CallGraphics(0)
+        XB_CallCharSet()
+        For c As Integer = 0 To 14
+            XB_CallColor(c, 2, 1)   ' Black text (2) on transparent background (1)
+        Next
+        XB_CallDelSprite(-1)
+        XB_CallScreen(4)
+        XB_CallClear()
+    ElseIf ADVStart Then
+        XB_CallGraphics(2)          ' Switch to 80x24 AFTER CharSet so mode isn't reset
+        XB_CallDColor(3)   	     ' White text on dark blue background
+        XB_CallClear()
+   	elseif NOT isHeadless then
+		open Cons for output as #50
+		print #50, "Error:  Please enter "; command(0); " [--SPLASH] [--HEADLESS|--SILENT-EXIT] [--ANSI-COMPLIANT] [--TI-BASIC|--ABASIC]"
+		print #50, ""
+		print #50, "  Display a Retro Start Screen"
+		print #50, "    [--SPLASH]      .....  Display a classic-style system power-on splash screen (requires --TI-BASIC)"
+		print #50, ""
+		print #50, "  Prompting Controls"
+		print #50, "    [--HEADLESS]    .....  Use standard I/O instead of the VDP interface"
+		print #50, "    [--SILENT-EXIT] .....  Do not show 'Press Any Key to Exit' at end of program (not required with --HEADLESS)"
+		print #50, ""
+		print #50, "  Compatibility Controls"
+		print #50, "    [--ANSI-BASIC]  .....  Ensure full Minimal BASIC ANSI suite compliance"
+		print #50, ""
+		print #50, "  Select Which BASIC Standard to Run Program Under"
+		print #50, ""
+		print #50, "    [--TI-BASIC]    .....  Start with standard running green screen in 32x24 Extended BASIC Graphics Mode"
+		print #50, "    [--ABASIC]      .....  Start program in Text Mode 2 (80x24 text)"
+		print #50, ""
+		close #50
+		HW.systemRunning = false
 	end if
-	
-	XB_InitText()
-    XB_CallClear()
-    XB_CallScreen(8)
     
 #include once ".trans_code/xb_converted_program.bi"
 
 L_PROGRAM_EXIT:
 
-	If not silentExit AndAlso HW.systemRunning Then
+	If not silentExit and HW.systemRunning Then
         XB_Print("")
         XB_Print("PRESS ANY KEY TO EXIT")
         While Len(XB_GetKey()) > 0 : Wend
@@ -156,6 +193,5 @@ L_PROGRAM_EXIT:
     MutexLock(HW.mutex)
     HW.systemRunning = False
     MutexUnlock(HW.mutex)
-    Close
 End Sub
 

@@ -34,7 +34,7 @@ declare function filter_def_fn(byval code_line as string) as string
 declare function strip_inline_bang(byval s as string) as string
 declare function replace_tabs(byval s as string) as string
 declare Function BuildPrintExpr(ByVal body As String) As String
-declare function filter_read(byval code_line as string, byval line_num as integer) as string
+declare function filter_read(byval code_line as string, byval line_num as integer, byval inside_sub as boolean = false) as string
 declare function count_data_items(byval data_stmt as string) as integer
 declare function op_prec(byval op as string) as integer
 declare function parenthesize_expr(byval expr as string) as string
@@ -65,6 +65,7 @@ dim shared as integer when_counter = 0
 dim shared as string active_def_name
 dim shared as string x3113_chan_file(64)
 dim shared as integer my_dim_counter = 0, output_counter, gosub_counter = 0
+dim as string sub_decl_code 
 
 dim as boolean in_sub = false, in_if_line = false
 dim as string my_input
@@ -118,11 +119,13 @@ open ".trans_code/xb_converted_program.bi" for output as #2
 open ".trans_code/xb_converted_variables.bi" for output as #3
 open ".trans_code/xb_converted_subs.bi" for output as #4
 open ".trans_code/xb_converted_data.bi" for output as #5
+open ".trans_code/xb_converted_declare_subs.bi" for output as #6
 
 print #2, "' This file is for transcompiled Extended Basic Code and is over written on each new use of transcompiler"
 print #3, "' This file is for transcompiled Extended Basic Variable Declarations Needed for FreeBasic Compiler"
 print #4, "' This file is for transcompiled Extended Basic user defined sub procedures"
 print #5, "' This file is for module-level Extended Basic DATA statements"
+print #6, "' This file is for module-level Extended Basic DATA declare sub statements"
 
 dim as string logical_line = "", next_raw = ""
 dim as boolean have_pending = false
@@ -450,7 +453,7 @@ do while cbool(not eof(1)) orelse have_pending
 
 		' 5. Filter $ string variables -> xb_string_* and arrays -> xb_arr_*
 		stmt = filter_variables(stmt)
-'		if ucase(left(stmt, 4)) <> "SUB " andalso ucase(left(stmt, 5)) <> "CALL " andalso instr(stmt, "=") > 0 then if ucase(left(stmt, 4)) <> "SUB " andalso ucase(left(stmt, 5)) <> "CALL " andalso instr(stmt, "=") > 0 then stmt = filter_array_names(stmt)
+		stmt = filter_reserved_num_vars(stmt)
 		if ucase(left(stmt, 4)) <> "SUB " andalso ucase(left(stmt, 5)) <> "CALL " then stmt = filter_array_names(stmt)
 		stmt = filter_x3113_intrinsics(stmt)
 
@@ -484,6 +487,8 @@ do while cbool(not eof(1)) orelse have_pending
 				stmt = left(stmt, p1) + typed_params + ")"
 			end if
 			print #4, stmt
+			print #6,  "Declare " + stmt 
+			
 			if not in_sub then print #2, ""
 			continue for
 		end if
@@ -506,10 +511,9 @@ do while cbool(not eof(1)) orelse have_pending
 		' 7. Rewrite file I/O, console INPUT, READ, PRINT, and jumps
 		stmt = filter_file_io(stmt)
 		stmt = filter_console_input(stmt)
-		stmt = filter_read(stmt, program_counter)
-
+		stmt = filter_read(stmt, program_counter, in_sub)
 	
-				' 7a. Rewrite GOSUB, RETURN, GOTO, and THEN/ELSE <linenum>
+		' 7a. Rewrite GOSUB, RETURN, GOTO, and THEN/ELSE <linenum>
 		stmt = filter_print(stmt)
 		stmt = filter_jumps(stmt)
 
@@ -1146,13 +1150,16 @@ function map_xb_call_name(byval raw_name as string, byval is_sprite_color as boo
 			else
 				return "XB_CallColor"
 			end if
+		case "SPRITECOLOR" : return "XB_CallSpriteColor"
 		case "CHAR"      : return "XB_CallChar"
 		case "CHARPAT"   : return "XB_CallCharpat"
 		case "CHARSET"   : return "XB_CallCharset"
 		case "HCHAR"     : return "XB_CallHChar"
 		case "VCHAR"     : return "XB_CallVChar"
 		case "GCHAR"     : return "XB_CallGChar"
-
+		case "FORECOLOR" : return "XB_CallForecolor"
+		case "BACKCOLOR" : return "XB_CallBackcolor"
+		
 		' 2. Sprites & Collision
 		case "SPRITE"    : return "XB_CallSprite"
 		case "MOTION"    : return "XB_CallMotion"
@@ -1347,7 +1354,7 @@ function is_keyword_or_func(byval ident_name as string) as boolean
                        "COMMAND|CON|CONST|COS|CSNG|CSRLIN|CUBYTE|CUINT|CULNG|CULNGINT|" + _
                        "CUSHORT|DATA|DATE|DEC|DECLARE|DEF|DELETE|DIGIT|DIM|DISPLAY|DO|DOUBLE|ELSE|" + _
                        "ELSEIF|END|ENVIRON|EOF|EQV|ERASE|ERR|ERROR|EXIT|EXP|FALSE|FIX|" + _
-                       "FOR|FORK|FORMAT|FUNCTION|GIANT|GOSUB|GOTO|HEX|IDN|IF|IMP|INC|INV|INKEY|" + _
+                       "FOR|GOTO|GOSUB|IF|" + _
                        "INLINE|INPUT|INSTR|INSTRI|INSTRREV|INT|IS|LBOUND|LCASE|" + _
                        "LCLIP|LEFT|LEN|LET|LINE|LJUST|LOC|LOCATE|LOF|LOG|LOOP|LSET|" + _
                        "LTRIM|MAT|MAX|MID|MIN|MKB|MKD|MKI|MKL|MKQ|MKS|MOD|NEXT|NOT|NULL|" + _
@@ -1615,34 +1622,6 @@ function filter_print(byval code_line as string) as string
                         continue do
                     end if
                 end if
-            
-                'if ucase(mid(trimmed, p_idx, 6)) = " THEN " orelse ucase(mid(trimmed, p_idx, 6)) = " ELSE " then
-                '    dim as string after_kw = ltrim(mid(trimmed, p_idx + 6))
-                '    if ucase(left(after_kw, 6)) = "PRINT " orelse ucase(after_kw) = "PRINT" orelse _
-                '       ucase(left(after_kw, 7)) = "LPRINT " orelse ucase(after_kw) = "LPRINT" then
-                '        dim as integer c_pos = 0, d_p = 0
-                '        dim as boolean q_p = false
-                '        for j as integer = 1 to len(after_kw)
-                '            dim as string cj = mid(after_kw, j, 1)
-                '            if cj = chr(34) then
-                '                q_p = not q_p
-                '            elseif not q_p then
-                '                if cj = "(" then d_p += 1
-                '                if cj = ")" then d_p -= 1
-                '                if cj = ":" andalso d_p = 0 then c_pos = j : exit for
-                '            end if
-                '        next j
-                '        dim as string print_part = iif(c_pos > 0, trim(left(after_kw, c_pos - 1)), after_kw)
-                '        dim as string tail_part  = iif(c_pos > 0, " " + mid(after_kw, c_pos), "")
-                '        dim as string converted  = filter_print(print_part)
-                '        trimmed = left(trimmed, p_idx + 5) + converted + tail_part
-                '        u = ucase(trimmed)
-                '        p_idx += 5 + len(converted)
-                '        continue do
-                '    end if
-                'end if
-                
-               
             end if
             p_idx += 1
         loop
@@ -1767,10 +1746,12 @@ function filter_reserved_num_vars(byval code_line as string) as string
     dim as string res = code_line
     dim as integer pos_idx = 1, start_pos
     dim as boolean in_quotes = false
+
    dim as string reserved = "|LEFT|RIGHT|MID|STR|CHR|LEN|VAL|INT|ABS|SGN|SQR|SIN|COS|TAN|ATN|EXP|LOG|" + _
+                         "DIR|CURDIR|FREEFILE|TIMER|SCREEN|WIDTH|POINT|CIRCLE|PAINT|DRAW|" + _
+                         "BASE|OPTION|TYPE|UNION|ENUM|POINTER|PTR|SCOPE|NAMESPACE|" + _
                          "AL|AH|AX|BL|BH|BX|CL|CH|CX|DL|DH|DX|SI|DI|SP|BP|CS|DS|ES|FS|GS|SS|IP|ST|"
-
-
+                         
     do while pos_idx <= len(res)
         dim as string ch = mid(res, pos_idx, 1)
         if ch = chr(34) then
@@ -2185,7 +2166,7 @@ function count_data_items(byval data_stmt as string) as integer
     return items
 end function
 
-function filter_read(byval code_line as string, byval line_num as integer) as string
+function filter_read(byval code_line as string, byval line_num as integer, byval inside_sub as boolean = false) as string
     dim as string t = trim(code_line)
     if ucase(left(t, 5)) <> "READ " then return code_line
 
@@ -2202,11 +2183,13 @@ function filter_read(byval code_line as string, byval line_num as integer) as st
             cur_var = trim(cur_var)
             if len(cur_var) > 0 then
                 if len(out_code) > 0 then out_code += !"\n"
+                dim as string exit_stmt = iif(inside_sub, "HW.systemRunning = False : Exit Sub", "goto L_PROGRAM_EXIT")
                 out_code += "If xb_data_cursor >= XB_DATA_TOTAL Then" + !"\n" + _
                             "    XB_Print(" + chr(34) + err_msg + chr(34) + ", True)" + !"\n" + _
-                            "    goto L_PROGRAM_EXIT" + !"\n" + _
+                            "    " + exit_stmt + !"\n" + _
                             "End If" + !"\n" + _
                             "xb_data_cursor += 1 : Read " + cur_var
+
             end if
             cur_var = ""
         else

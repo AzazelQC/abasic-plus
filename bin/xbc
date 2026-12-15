@@ -2,7 +2,7 @@
 set -e
 
 if [ -z "$1" ] || [ -z "$2" ]; then
-    echo "Extended Basic Transcompiler - Version 1.0.1 (2026-12-02), built for linux-x86_64 (64bit)"
+    echo "Extended Basic Transcompiler - Version 2.02.1 (2026-12-15), built for linux-x86_64 (64bit)"
     echo "Copyright (C) 2026 Vinessa Chapman"
     echo
     echo "usage:  xbc  <input_file>  <output_binary>"

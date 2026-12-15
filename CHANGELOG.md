@@ -2,6 +2,11 @@
 
 All notable changes to **ABASIC PLUS 64-Bit Transcompiler (`xbc`)** are documented in this file in accordance with GNU GPL v3 Section 5(a).
 
+### 2026-12-15 — Ensured greater ANSI compliance and corrected Call Graphics(4) for multicolor sprites
+- **Modified by:** azazelqc
+- **Date:** 2026-12-15
+- **Files changed:** `ansi_compliance_testing/results.log,bin/xbc build/build_deb.sh,inc/interpreter.bi inc/vdp_render.bi,inc/xb_api.bi src/main.bas,src/parcer.bas tests/compile_results.log`
+
 ### 2026-12-11 — Fixed error where input: spawned a new line
 - **Modified by:** azazelqc
 - **Date:** 2026-12-11

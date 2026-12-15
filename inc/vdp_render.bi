@@ -242,6 +242,8 @@ Sub VDP_RenderBackground(backdrop As UByte, scr() As UByte, pat() As UByte, clrT
     Next row
 End Sub
 
+Dim Shared sprColorGrid(0 To TI_WIDTH - 1, 0 To TI_HEIGHT - 1) As UByte
+
 Function VDP_DrawSingleSprite(spIdx As Integer, sp As SpriteObj, pat() As UByte, ByVal mag As Integer = 1) As Boolean
     Dim As Boolean hit = False
     Dim As Integer sx = Int(sp.x), sy = Int(sp.y) + 1
@@ -249,6 +251,10 @@ Function VDP_DrawSingleSprite(spIdx As Integer, sp As SpriteObj, pat() As UByte,
     Dim As Integer tileSpan = IIf(mag >= 3, 16, 8)
 
     For ty As Integer = 0 To tileSpan - 1
+        Dim As Integer rowIdx = ty And 15
+        Dim As UByte rowCol = sp.lineColor(rowIdx)
+        Dim As Boolean doOr = sp.ccFlag(rowIdx)
+
         For tx As Integer = 0 To tileSpan - 1
             ' TI-99/4A 16x16 quad layout: Top-Left (+0), Bottom-Left (+1), Top-Right (+2), Bottom-Right (+3)
             Dim As Integer chOffset = ((tx \ 8) * 2) + (ty \ 8)
@@ -262,7 +268,15 @@ Function VDP_DrawSingleSprite(spIdx As Integer, sp As SpriteObj, pat() As UByte,
                     If dy >= 0 And dy < TI_HEIGHT Then
                         If coincGrid(dx, dy) <> 0 Then hit = True
                         coincGrid(dx, dy) = spIdx
-                        If sp.colorIdx > 1 Then PSet vdpSpriteBuffer, (dx, dy), TI_Palette(sp.colorIdx)
+
+                        Dim As UByte vdpTop = IIf(rowCol >= 1 And rowCol <= 16, rowCol - 1, 0)
+                        Dim As UByte vdpBot = sprColorGrid(dx, dy)
+                        Dim As UByte finalVdp = IIf(doOr, vdpTop Or vdpBot, vdpTop)
+
+                        If finalVdp > 0 Then
+                            sprColorGrid(dx, dy) = finalVdp
+                            PSet vdpSpriteBuffer, (dx, dy), TI_Palette(finalVdp + 1)
+                        End If
                     End If
                 Next sxOff
             Next syOff
@@ -274,6 +288,7 @@ End Function
 Function VDP_RenderSprites(sprites() As SpriteObj, pat() As UByte, ByVal mag As Integer = 1) As Boolean
     Line vdpSpriteBuffer, (0, 0)-(TI_WIDTH - 1, TI_HEIGHT - 1), RGBA(0, 0, 0, 0), BF
     memset(@coincGrid(0, 0), 0, TI_WIDTH * TI_HEIGHT)
+    memset(@sprColorGrid(0, 0), 0, TI_WIDTH * TI_HEIGHT)
     Dim As Boolean anyHit = False
     For i As Integer = 32 To 1 Step -1
         If sprites(i).active Then
@@ -330,10 +345,14 @@ Sub XB_CallGraphics(ByVal mode As Integer)
     Dim As Integer newW = DEFAULT_HIRES_W
     Dim As Integer newH = DEFAULT_HIRES_H
 
-    Select Case mode
+        Select Case mode
         Case 1  : newW = 320  : newH = 384   ' 40x24 Text Mode (8x16 font -> 40 cols x 24 rows)
         Case 2  : newW = 640  : newH = 384   ' 80x24 Text Mode (8x16 font -> 80 cols x 24 rows)
         Case 3  : newW = 640  : newH = 432   ' 80x27 Text Mode (8x16 font -> 80 cols x 27 rows)
+        Case 4  : newW = 256  : newH = 192   ' 32x24 Graphics Mode (256x192, 8x8 chars, Sprite Mode 2)
+        Case 5  : newW = 512  : newH = 192   ' 64x24 Graphics Mode (512x192, 8x8 chars, Sprite Mode 2)
+        Case 6  : newW = 512  : newH = 212   ' 64x26.5 Graphics Mode (512x212, 8x8 chars, Sprite Mode 2)
+        Case 7  : newW = 256  : newH = 192   ' 32x24 256-Color Graphics Mode (256x192, 8x8 chars)
         Case 8  : newW = 640  : newH = 480   ' 640x480 x 256 (80x30 text)
         Case 9  : newW = 800  : newH = 600   ' 800x600 x RGB (100x37 text)
         Case 10 : newW = 1024 : newH = 768   ' 1024x768 x RGB (128x48 text)
@@ -344,7 +363,6 @@ Sub XB_CallGraphics(ByVal mode As Integer)
             newH = DEFAULT_HIRES_H
     End Select
 
-
     MutexLock(HW.mutex)
     HW.gfxMode = mode
     If mode = 0 Then
@@ -352,8 +370,9 @@ Sub XB_CallGraphics(ByVal mode As Integer)
         memset(@HW.screenTable(0), 32, 768)
         HW.bgDirty = True
     Else
+        Dim As Integer charH = IIf(mode >= 4 AndAlso mode <= 7, 8, 16)
         HW.textCols = newW \ 8
-        HW.textRows = newH \ 16
+        HW.textRows = newH \ charH
 
         If mode = 7 Or mode = 8 Then
             HW.fgColor80 = 255

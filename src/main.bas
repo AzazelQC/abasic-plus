@@ -16,6 +16,8 @@
 
 #include once "fbgfx.bi"
 #include once "xb_compat.bi"
+#include once "X11/Xlib.bi"
+XInitThreads()
 
 using FB
 
@@ -24,7 +26,7 @@ Const TI_WIDTH  = 256
 Const TI_HEIGHT = 192
 Const WIN_W     = 1320
 Const WIN_H     = 768
-Const const_version = 1.10
+Const const_version = 2.02
 
 
 Dim Shared TI_Palette(1 To 16) As UInteger = { _
@@ -39,13 +41,15 @@ Dim Shared TI_Palette(1 To 16) As UInteger = { _
 }
 
 Type SpriteObj
-    active   As Boolean
-    charCode As UByte
-    colorIdx As UByte
-    x        As Single
-    y        As Single
-    vx       As Single
-    vy       As Single
+    active       As Boolean
+    charCode     As UByte
+    colorIdx     As UByte
+    lineColor(0 To 15) As UByte ' 1..16 palette per scanline
+    ccFlag(0 To 15)    As Boolean ' True = bitwise OR with lower-priority sprite
+    x            As Single
+    y            As Single
+    vx           As Single
+    vy           As Single
 End Type
 
 Type Joystick
@@ -71,6 +75,7 @@ Type HardwareBus
     keyLen          As Integer
 	magnify 		As Integer
 	headless        As Boolean
+	ansi_basic		As Boolean
 	 
     joyX(1 To 2)     As Integer
     joyY(1 To 2)     As Integer

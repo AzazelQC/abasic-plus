@@ -32,29 +32,45 @@
 Dim Shared As UByte hiResFg = 4 ' Light Green
 Dim Shared As UByte hiResBg = 2 ' Black
 Dim Shared As Long _mi, _mj
+DIM SHARED AS INTEGER xb_forecolor = 16
+DIM SHARED AS INTEGER xb_backcolor = 1
 
 Private Sub VDP_DrawHiResCharLocked(ByVal row As Integer, ByVal col As Integer, ByVal ch As UByte)
+    Dim As Integer charH = IIf(HW.gfxMode >= 4 AndAlso HW.gfxMode <= 7, 8, 16)
     Dim As Integer x0 = (col - 1) * 8
-    Dim As Integer y0 = (row - 1) * 16
+    Dim As Integer y0 = (row - 1) * charH
     Dim As UInteger bgCol = VDP_ResolveDrawColor(0)
     Dim As UInteger fgCol = VDP_ResolveDrawColor(1)
 
-    Line vdpHiResBuffer, (x0, y0)-(x0 + 7, y0 + 15), bgCol, BF
+    If HW.bgColor80 > 1 Then
+        Line vdpHiResBuffer, (x0, y0)-(x0 + 7, y0 + charH - 1), bgCol, BF
+    End If
     If ch = 127 Then
-        Line vdpHiResBuffer, (x0 + 1, y0 + 2)-(x0 + 6, y0 + 13), fgCol, BF
-    ElseIf ch > 32 Then
+        Line vdpHiResBuffer, (x0 + 1, y0 + 1)-(x0 + 6, y0 + charH - 2), fgCol, BF
+    ElseIf charH = 8 Then
+        ' Modes 4..7: Draw custom 8x8 patternTable glyph (supports CALL CHAR tiles!)
+        For py As Integer = 0 To 7
+            Dim As UByte bits = HW.patternTable(ch, py)
+            For px As Integer = 0 To 7
+                If (bits And (1 Shl (7 - px))) <> 0 AndAlso HW.fgColor80 > 1 Then
+                    PSet vdpHiResBuffer, (x0 + px, y0 + py), fgCol
+                End If
+            Next px
+        Next py
+    ElseIf ch > 32 AndAlso HW.fgColor80 > 1 Then
         Draw String vdpHiResBuffer, (x0, y0), Chr(ch), fgCol
     End If
 End Sub
 
 Private Sub VDP_ScrollHiResLocked()
+    Dim As Integer charH = IIf(HW.gfxMode >= 4 AndAlso HW.gfxMode <= 7, 8, 16)
     Dim As Integer w = vdpHiResBuffer->width
     Dim As Integer h = vdpHiResBuffer->height
     Dim As UInteger bgCol = VDP_ResolveDrawColor(0)
-    Dim As FB.Image Ptr tmp = ImageCreate(w, h - 16, bgCol)
-    Get vdpHiResBuffer, (0, 16)-(w - 1, h - 1), tmp
+    Dim As FB.Image Ptr tmp = ImageCreate(w, h - charH, bgCol)
+    Get vdpHiResBuffer, (0, charH)-(w - 1, h - 1), tmp
     Put vdpHiResBuffer, (0, 0), tmp, PSet
-    Line vdpHiResBuffer, (0, h - 16)-(w - 1, h - 1), bgCol, BF
+    Line vdpHiResBuffer, (0, h - charH)-(w - 1, h - 1), bgCol, BF
     ImageDestroy(tmp)
 End Sub
 
@@ -124,9 +140,11 @@ End Sub
 
 Sub XB_CallClear()
     MutexLock(HW.mutex)
+	
     If HW.gfxMode > 0 Then
         Dim As UInteger bgCol = VDP_ResolveDrawColor(0)
         Line vdpHiResBuffer, (0, 0)-(vdpHiResBuffer->width - 1, vdpHiResBuffer->height - 1), bgCol, BF
+		memset(@HW.screenTable(0), 32, 768)
         xbCursorRow = 1
         xbCursorCol = 1
     Else
@@ -189,19 +207,30 @@ Sub XB_CallPalette(ByVal regNum As Integer, ByVal r As Integer, ByVal g As Integ
     MutexUnlock(HW.mutex)
 End Sub
 
-
-
 Sub XB_CallColor Overload (charSet As Integer, fg As UByte, bg As UByte)
     If charSet < 0 Or charSet > 16 Then Exit Sub
     MutexLock(HW.mutex)
     If HW.gfxMode > 0 Then
+        HW.fgColor80 = fg
         hiResFg = fg
-        If bg > 1 Then hiResBg = bg
+        If bg >= 1 AndAlso bg <= 16 Then
+            HW.bgColor80 = bg
+            hiResBg = bg
+        End If
     Else
         HW.colorTable(charSet + 3) = ((fg - 1) Shl 4) Or ((bg - 1) And &H0F)
         HW.bgDirty = True
     End If
     MutexUnlock(HW.mutex)
+End Sub
+
+' --- Multi-set & Sprite Overloads for XB_CallColor ---
+Sub XB_CallColor Overload (s1 As Integer, fg1 As UByte, bg1 As UByte, _
+                           s2 As Integer, fg2 As UByte, bg2 As UByte, _
+                           s3 As Integer, fg3 As UByte, bg3 As UByte)
+    XB_CallColor(s1, fg1, bg1)
+    XB_CallColor(s2, fg2, bg2)
+    XB_CallColor(s3, fg3, bg3)
 End Sub
 
 Sub XB_CallChar Overload (ch As UByte, hexPattern As String)
@@ -212,6 +241,20 @@ Sub XB_CallChar Overload (ch As UByte, hexPattern As String)
     Next row
     HW.bgDirty = True
     MutexUnlock(HW.mutex)
+End Sub
+
+' --- Multi-char Overloads for XB_CallChar ---
+Sub XB_CallChar Overload (ch1 As UByte, pat1 As String, ch2 As UByte, pat2 As String)
+    XB_CallChar(ch1, pat1)
+    XB_CallChar(ch2, pat2)
+End Sub
+
+Sub XB_CallChar Overload (ch1 As UByte, pat1 As String, ch2 As UByte, pat2 As String, _
+                          ch3 As UByte, pat3 As String, ch4 As UByte, pat4 As String)
+    XB_CallChar(ch1, pat1)
+    XB_CallChar(ch2, pat2)
+    XB_CallChar(ch3, pat3)
+    XB_CallChar(ch4, pat4)
 End Sub
 
 ' --- CHARSET: Restores default TI-99/4A character patterns (32..127) ---
@@ -236,6 +279,25 @@ End Sub
 
 Sub XB_CallHChar(row As Integer, col As Integer, ch As UByte, count As Integer = 1)
     MutexLock(HW.mutex)
+    If HW.gfxMode > 0 Then
+        Dim As Integer charH   = IIf(HW.gfxMode >= 4 AndAlso HW.gfxMode <= 7, 8, 16)
+        Dim As Integer maxRows = vdpHiResBuffer->height \ charH
+        Dim As Integer maxCols = vdpHiResBuffer->width \ 8
+        Dim As Integer r = row, c = col
+        For i As Integer = 0 To count - 1
+            If r >= 1 AndAlso r <= maxRows AndAlso c >= 1 AndAlso c <= maxCols Then
+                VDP_DrawHiResCharLocked(r, c, ch)
+                If r <= 24 AndAlso c <= 32 Then
+                    HW.screenTable((r - 1) * 32 + (c - 1)) = ch
+                End If
+            End If
+            c += 1
+            If c > maxCols Then c = 1 : r += 1
+        Next i
+        MutexUnlock(HW.mutex)
+        Exit Sub
+    End If
+
     Dim As Integer startIdx = (row - 1) * 32 + (col - 1)
     For i As Integer = 0 To count - 1
         HW.screenTable((startIdx + i) Mod 768) = ch
@@ -246,19 +308,39 @@ End Sub
 
 Sub XB_CallVChar(row As Integer, col As Integer, ch As UByte, count As Integer = 1)
     MutexLock(HW.mutex)
-    Dim As Integer r = row - 1
-    Dim As Integer c = col - 1
+    If HW.gfxMode > 0 Then
+        Dim As Integer charH   = IIf(HW.gfxMode >= 4 AndAlso HW.gfxMode <= 7, 8, 16)
+        Dim As Integer maxRows = vdpHiResBuffer->height \ charH
+        Dim As Integer maxCols = vdpHiResBuffer->width \ 8
+        Dim As Integer r = row, c = col
+        For i As Integer = 0 To count - 1
+            If r >= 1 AndAlso r <= maxRows AndAlso c >= 1 AndAlso c <= maxCols Then
+                VDP_DrawHiResCharLocked(r, c, ch)
+                If r <= 24 AndAlso c <= 32 Then
+                    HW.screenTable((r - 1) * 32 + (c - 1)) = ch
+                End If
+            End If
+            r += 1
+            If r > maxRows Then
+                r = 1
+                c += 1
+                If c > maxCols Then c = 1
+            End If
+        Next i
+        MutexUnlock(HW.mutex)
+        Exit Sub
+    End If
+
+    Dim As Integer r = row - 1, c = col - 1
     For i As Integer = 0 To count - 1
         HW.screenTable((r Mod 24) * 32 + (c Mod 32)) = ch
         r += 1
-        If r >= 24 Then
-            r = 0
-            c += 1
-        End If
+        If r >= 24 Then r = 0 : c += 1
     Next i
     HW.bgDirty = True
     MutexUnlock(HW.mutex)
 End Sub
+
 
 Dim Shared As Integer xbHeadlessCol = 1
 Const XB_HEADLESS_MARGIN = 70
@@ -298,7 +380,10 @@ Sub XB_Print(ByVal text As String, ByVal newLine As Boolean = True)
     MutexLock(HW.mutex)
     If HW.gfxMode > 0 Then
         Dim As Integer maxCols = vdpHiResBuffer->width \ 8
-        Dim As Integer maxRows = vdpHiResBuffer->height \ 16
+        ' Dim As Integer maxRows = vdpHiResBuffer->height \ 16
+		Dim As Integer charH = IIf(HW.gfxMode >= 4 AndAlso HW.gfxMode <= 7, 8, 16)
+		Dim As Integer maxRows = vdpHiResBuffer->height \ charH
+
 
         For i As Integer = 1 To Len(text)
             Dim As UByte ch = Asc(Mid(text, i, 1))
@@ -542,6 +627,98 @@ Function XB_ReadRawInputLine(ByVal prompt As String) As String
     Return ""
 End Function
 
+'Sub XB_InputAnsi(ByVal prompt As String, ByVal typeMask As String)
+'    Dim As Integer expected = Len(typeMask)
+'    Dim As String curPrompt = prompt
+'
+'    While HW.systemRunning
+'        Dim As String raw = XB_ReadRawInputLine(curPrompt)
+'        If Not HW.systemRunning Then Exit Sub'
+'
+'       Dim As Integer fieldCount = 0
+'        Dim As String rawFields(64)
+'        Dim As Boolean ok = True
+'        Dim As Boolean inQ = False
+'        Dim As String cur = ""
+'
+'       If Len(Trim(raw)) = 0 Then
+'            If HW.ansi_basic Then
+'                ok = False
+'            Else
+'                For k As Integer = 1 To expected
+'                    rawFields(k) = IIf(Mid(typeMask, k, 1) = "N", "0", "")
+'                Next k
+'                fieldCount = expected
+'                ok = True
+'            End If
+'        Else
+'        	For idx As Integer = 1 To Len(raw) + 1
+'                Dim As String ch = IIf(idx <= Len(raw), Mid(raw, idx, 1), ",")
+'                If ch = Chr(34) Then
+'                    inQ = Not inQ
+'                    cur += ch
+'                ElseIf ch = "," AndAlso (Not inQ) Then
+'                    fieldCount += 1
+'                    If fieldCount > 64 Then ok = False : Exit For
+'                    rawFields(fieldCount) = cur
+'                    cur = ""
+'                Else
+'                    cur += ch
+'                End If
+'            Next idx
+'            If inQ Then ok = False
+'        End If
+'
+'        If ok AndAlso fieldCount <> expected Then
+'            ok = False
+'        End If
+'
+'        If ok Then
+'            For i As Integer = 1 To expected
+'                Dim As String fRaw = rawFields(i)
+'                Dim As String fTrim = Trim(fRaw)
+'                Dim As String vType = Mid(typeMask, i, 1)
+'
+'                If vType = "N" Then
+'                    If InStr(fTrim, Chr(34)) > 0 Then ok = False : Exit For
+'                    Dim As Double numVal = 0
+'                    If Not XB_IsStrictAnsiNumber(fTrim, numVal) Then
+'                        ok = False : Exit For
+'                    End If
+'                    xbInputNums(i) = numVal
+'                Else
+'                    If Left(fTrim, 1) = Chr(34) Then
+'                        If Len(fTrim) < 2 OrElse Right(fTrim, 1) <> Chr(34) Then
+'                            ok = False : Exit For
+'                        End If
+'                        Dim As String inner = Mid(fTrim, 2, Len(fTrim) - 2)
+'                        If InStr(inner, Chr(34)) > 0 Then
+'                            ok = False : Exit For
+'                        End If
+'                        If Len(inner) > 255 Then
+'                            ok = False : Exit For
+'                        End If
+'                        xbInputStrs(i) = inner
+'                    Else
+'                        If Len(fTrim) = 0 Then ok = False : Exit For
+'                        If InStr(fTrim, Chr(34)) > 0 OrElse InStr(fTrim, "?") > 0 OrElse _
+'                           InStr(fTrim, ";") > 0 OrElse InStr(fTrim, "*") > 0 Then
+'                            ok = False : Exit For
+'                        End If
+'                        If Len(fTrim) > 255 Then ok = False : Exit For
+'                        xbInputStrs(i) = fTrim
+'                    End If
+'                End If
+'            Next i
+'        End If
+'
+'        If ok Then Exit Sub
+'		
+'        XB_Print("?REDO", True)
+'        curPrompt = "? "
+'    Wend
+'End Sub
+
 Sub XB_InputAnsi(ByVal prompt As String, ByVal typeMask As String)
     Dim As Integer expected = Len(typeMask)
     Dim As String curPrompt = prompt
@@ -557,7 +734,15 @@ Sub XB_InputAnsi(ByVal prompt As String, ByVal typeMask As String)
         Dim As String cur = ""
 
         If Len(Trim(raw)) = 0 Then
-            ok = False
+            If HW.ansi_basic Then
+                ok = False
+            Else
+                For k As Integer = 1 To expected
+                    rawFields(k) = IIf(Mid(typeMask, k, 1) = "N", "0", "")
+                Next k
+                fieldCount = expected
+                ok = True
+            End If
         Else
             For idx As Integer = 1 To Len(raw) + 1
                 Dim As String ch = IIf(idx <= Len(raw), Mid(raw, idx, 1), ",")
@@ -607,13 +792,20 @@ Sub XB_InputAnsi(ByVal prompt As String, ByVal typeMask As String)
                         End If
                         xbInputStrs(i) = inner
                     Else
-                        If Len(fTrim) = 0 Then ok = False : Exit For
-                        If InStr(fTrim, Chr(34)) > 0 OrElse InStr(fTrim, "?") > 0 OrElse _
-                           InStr(fTrim, ";") > 0 OrElse InStr(fTrim, "*") > 0 Then
-                            ok = False : Exit For
+                        If Len(fTrim) = 0 Then
+                            If HW.ansi_basic Then
+                                ok = False : Exit For
+                            Else
+                                xbInputStrs(i) = ""
+                            End If
+                        Else
+                            If InStr(fTrim, Chr(34)) > 0 OrElse InStr(fTrim, "?") > 0 OrElse _
+                               InStr(fTrim, ";") > 0 OrElse InStr(fTrim, "*") > 0 Then
+                                ok = False : Exit For
+                            End If
+                            If Len(fTrim) > 255 Then ok = False : Exit For
+                            xbInputStrs(i) = fTrim
                         End If
-                        If Len(fTrim) > 255 Then ok = False : Exit For
-                        xbInputStrs(i) = fTrim
                     End If
                 End If
             Next i
@@ -625,6 +817,7 @@ Sub XB_InputAnsi(ByVal prompt As String, ByVal typeMask As String)
         curPrompt = "? "
     Wend
 End Sub
+
 
 Function XB_InputGetNum(ByVal idx As Integer) As Double
     Return xbInputNums(idx)
@@ -640,10 +833,14 @@ Function XB_Input(ByVal prompt As String = "? ") As String
 End Function
 
 Sub XB_DisplayAt(ByVal row As Integer, ByVal col As Integer, ByVal text As String, ByVal fieldSize As Integer = 0)
+	DIM AS INTEGER fg, bg
     MutexLock(HW.mutex)
+  
     If HW.gfxMode > 0 Then
-        Dim As Integer maxRows = vdpHiResBuffer->height \ 16
+        Dim As Integer charH   = IIf(HW.gfxMode >= 4 AndAlso HW.gfxMode <= 7, 8, 16)
+        Dim As Integer maxRows = vdpHiResBuffer->height \ charH
         Dim As Integer maxCols = vdpHiResBuffer->width \ 8
+
         If row < 1 Or row > maxRows Or col < 1 Or col > maxCols Then MutexUnlock(HW.mutex) : Exit Sub
 
         Dim As Integer maxLen = IIf(fieldSize > 0, fieldSize, maxCols - col + 1)
@@ -651,6 +848,9 @@ Sub XB_DisplayAt(ByVal row As Integer, ByVal col As Integer, ByVal text As Strin
 
         For i As Integer = 0 To maxLen - 1
             Dim As UByte ch = IIf(i < Len(text), Asc(Mid(text, i + 1, 1)), 32)
+            If row <= 24 AndAlso (col + i) <= 32 Then
+			    HW.screenTable((row - 1) * 32 + (col + i - 1)) = ch
+			End If
             VDP_DrawHiResCharLocked(row, col + i, ch)
         Next i
         MutexUnlock(HW.mutex)
@@ -673,7 +873,11 @@ Sub XB_DisplayAt(ByVal row As Integer, ByVal col As Integer, ByVal text As Strin
 End Sub
 
 Sub XB_AcceptAt overload (ByVal row As Integer, ByVal col As Integer, ByRef outVal As String, ByVal validSet As String = "", ByVal fieldSize As Integer = 0)
-    Dim As Integer maxRows = IIf(HW.gfxMode > 0, vdpHiResBuffer->height \ 16, 24)
+	DIM AS INTEGER fg, bg
+   	Dim As Integer charH = IIf(HW.gfxMode >= 4 AndAlso HW.gfxMode <= 7, 8, 16)
+	Dim As Integer maxRows = IIf(HW.gfxMode > 0, vdpHiResBuffer->height \ charH, 24)
+
+   'Dim As Integer maxRows = IIf(HW.gfxMode > 0, vdpHiResBuffer->height \ 16, 24)
     Dim As Integer maxCols = IIf(HW.gfxMode > 0, vdpHiResBuffer->width \ 8, 28)
     If row < 1 Or row > maxRows Or col < 1 Or col > maxCols Then Exit Sub
 
@@ -773,26 +977,42 @@ End Sub
 ' Additional TI-99/4A Extended BASIC CALL Wrappers & Multi-Arg Overloads
 ' ============================================================================
 
-' --- Multi-set & Sprite Overloads for XB_CallColor ---
-Sub XB_CallColor Overload (s1 As Integer, fg1 As UByte, bg1 As UByte, _
-                           s2 As Integer, fg2 As UByte, bg2 As UByte, _
-                           s3 As Integer, fg3 As UByte, bg3 As UByte)
-    XB_CallColor(s1, fg1, bg1)
-    XB_CallColor(s2, fg2, bg2)
-    XB_CallColor(s3, fg3, bg3)
-End Sub
-
-Sub XB_CallSpriteColor(spNum As Integer, fg As UByte)
+Sub XB_CallSpriteColor Overload (ByVal spNum As Integer, ByVal fg As UByte)
     If spNum < 1 Or spNum > 32 Then Exit Sub
     MutexLock(HW.mutex)
     HW.sprites(spNum).colorIdx = fg
+    For r As Integer = 0 To 15
+        HW.sprites(spNum).lineColor(r) = fg
+        HW.sprites(spNum).ccFlag(r)    = False
+    Next r
     MutexUnlock(HW.mutex)
 End Sub
 
-' --- Multi-char Overload for XB_CallChar ---
-Sub XB_CallChar Overload (ch1 As UByte, pat1 As String, ch2 As UByte, pat2 As String)
-    XB_CallChar(ch1, pat1)
-    XB_CallChar(ch2, pat2)
+Sub XB_CallSpriteColor Overload (ByVal spNum As Integer, ByVal row As Integer, ByVal fg As UByte, ByVal cc As Integer = 0)
+    If spNum < 1 Or spNum > 32 Or row < 0 Or row > 15 Then Exit Sub
+    MutexLock(HW.mutex)
+    HW.sprites(spNum).lineColor(row) = fg
+    HW.sprites(spNum).ccFlag(row)    = (cc <> 0)
+    MutexUnlock(HW.mutex)
+End Sub
+
+Sub XB_CallSpriteColor Overload (ByVal spNum As Integer, _
+    ByVal c0 As UByte,  ByVal c1 As UByte,  ByVal c2 As UByte,  ByVal c3 As UByte, _
+    ByVal c4 As UByte,  ByVal c5 As UByte,  ByVal c6 As UByte,  ByVal c7 As UByte, _
+    ByVal c8 As UByte,  ByVal c9 As UByte,  ByVal c10 As UByte, ByVal c11 As UByte, _
+    ByVal c12 As UByte, ByVal c13 As UByte, ByVal c14 As UByte, ByVal c15 As UByte, _
+    ByVal ccMask As Integer = 0)
+
+    If spNum < 1 Or spNum > 32 Then Exit Sub
+    Dim As UByte cols(0 To 15) = {c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15}
+
+    MutexLock(HW.mutex)
+    HW.sprites(spNum).colorIdx = c0
+    For r As Integer = 0 To 15
+        HW.sprites(spNum).lineColor(r) = cols(r)
+        HW.sprites(spNum).ccFlag(r)    = ((ccMask And (1 Shl r)) <> 0)
+    Next r
+    MutexUnlock(HW.mutex)
 End Sub
 
 Sub XB_CallSprite Overload (spNum As Integer, ch As UByte, colr As UByte, y As Single, x As Single, vy As Single = 0, vx As Single = 0)
@@ -800,6 +1020,10 @@ Sub XB_CallSprite Overload (spNum As Integer, ch As UByte, colr As UByte, y As S
     MutexLock(HW.mutex)
     With HW.sprites(spNum)
         .active = True : .charCode = ch : .colorIdx = colr
+        For r As Integer = 0 To 15
+            .lineColor(r) = colr
+            .ccFlag(r)    = False
+        Next r
         .y = y - 1     : .x = x - 1
         .vy = vy       : .vx = vx
     End With
@@ -812,18 +1036,6 @@ Sub XB_CallMotion Overload (spNum As Integer, vy As Single, vx As Single)
     HW.sprites(spNum).vy = vy
     HW.sprites(spNum).vx = vx
     MutexUnlock(HW.mutex)
-End Sub
-
-' --- CHARPAT: Reads 8-byte pattern back as 16-char hex string ---
-Sub XB_CallCharpat(ch As UByte, ByRef outHex As String)
-    Dim As String res = ""
-    MutexLock(HW.mutex)
-    For row As Integer = 0 To 7
-        Dim As String h = Hex(HW.patternTable(ch, row), 2)
-        res += h
-    Next row
-    MutexUnlock(HW.mutex)
-    outHex = res
 End Sub
 
 ' --- MAGNIFY: Sets sprite magnification mode (1..4) ---
@@ -1364,4 +1576,24 @@ Sub XB_MatInv(A() As Double, B() As Double)
         Next j
     Next i
 End Sub
+
+SUB XB_CallForecolor(BYVAL col AS DOUBLE)
+    DIM AS INTEGER c = INT(col)
+    IF c >= 1 ANDALSO c <= 16 THEN
+        MutexLock(HW.mutex)
+        HW.fgColor80 = c
+        hiResFg = CByte(c)
+        MutexUnlock(HW.mutex)
+    END IF
+END SUB
+
+SUB XB_CallBackcolor(BYVAL col AS DOUBLE)
+    DIM AS INTEGER c = INT(col)
+    IF c >= 1 ANDALSO c <= 16 THEN
+        MutexLock(HW.mutex)
+        HW.bgColor80 = c
+        hiResBg = CByte(c)
+        MutexUnlock(HW.mutex)
+    END IF
+END SUB
 
