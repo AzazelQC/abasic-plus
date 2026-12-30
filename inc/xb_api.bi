@@ -226,11 +226,38 @@ End Sub
 
 ' --- Multi-set & Sprite Overloads for XB_CallColor ---
 Sub XB_CallColor Overload (s1 As Integer, fg1 As UByte, bg1 As UByte, _
-                           s2 As Integer, fg2 As UByte, bg2 As UByte, _
-                           s3 As Integer, fg3 As UByte, bg3 As UByte)
+                           s2 As Integer, fg2 As UByte, bg2 As UByte)
     XB_CallColor(s1, fg1, bg1)
     XB_CallColor(s2, fg2, bg2)
-    XB_CallColor(s3, fg3, bg3)
+End Sub
+
+Sub XB_CallColor Overload (s1 As Integer, fg1 As UByte, bg1 As UByte, _
+                           s2 As Integer, fg2 As UByte, bg2 As UByte, _
+                           s3 As Integer, fg3 As UByte, bg3 As UByte, _
+                           s4 As Integer, fg4 As UByte, bg4 As UByte)
+    XB_CallColor(s1, fg1, bg1) : XB_CallColor(s2, fg2, bg2)
+    XB_CallColor(s3, fg3, bg3) : XB_CallColor(s4, fg4, bg4)
+End Sub
+
+Sub XB_CallColor Overload (s1 As Integer, fg1 As UByte, bg1 As UByte, _
+                           s2 As Integer, fg2 As UByte, bg2 As UByte, _
+                           s3 As Integer, fg3 As UByte, bg3 As UByte, _
+                           s4 As Integer, fg4 As UByte, bg4 As UByte, _
+                           s5 As Integer, fg5 As UByte, bg5 As UByte)
+    XB_CallColor(s1, fg1, bg1) : XB_CallColor(s2, fg2, bg2)
+    XB_CallColor(s3, fg3, bg3) : XB_CallColor(s4, fg4, bg4)
+    XB_CallColor(s5, fg5, bg5)
+End Sub
+
+Sub XB_CallColor Overload (s1 As Integer, fg1 As UByte, bg1 As UByte, _
+                           s2 As Integer, fg2 As UByte, bg2 As UByte, _
+                           s3 As Integer, fg3 As UByte, bg3 As UByte, _
+                           s4 As Integer, fg4 As UByte, bg4 As UByte, _
+                           s5 As Integer, fg5 As UByte, bg5 As UByte, _
+                           s6 As Integer, fg6 As UByte, bg6 As UByte)
+    XB_CallColor(s1, fg1, bg1) : XB_CallColor(s2, fg2, bg2)
+    XB_CallColor(s3, fg3, bg3) : XB_CallColor(s4, fg4, bg4)
+    XB_CallColor(s5, fg5, bg5) : XB_CallColor(s6, fg6, bg6)
 End Sub
 
 Sub XB_CallChar Overload (ch As UByte, hexPattern As String)
@@ -462,6 +489,33 @@ Sub XB_PrintComma()
     XB_Print(Space(pad), False)
 End Sub
 
+Function XB_GetEsc() As Double
+    Dim As Boolean v = False
+    MutexLock(HW.mutex) : v = HW.escPressed : HW.escPressed = False : MutexUnlock(HW.mutex)
+    Return IIf(v, -1, 0)
+End Function
+
+Function XB_GetBreak() As Double
+    Dim As Boolean v = False
+    MutexLock(HW.mutex) : v = HW.breakPressed : HW.breakPressed = False : MutexUnlock(HW.mutex)
+    Return IIf(v, -1, 0)
+End Function
+
+#IfDef __FB_VERSION__
+Function XB_GetKey() As String
+    Dim As String k = ""
+    MutexLock(HW.mutex)
+    If HW.keyLen > 0 Then
+        k = Left(HW.keyQueue, 1)
+        If HW.keyLen > 1 Then
+            Mid(HW.keyQueue, 1, HW.keyLen - 1) = Mid(HW.keyQueue, 2, HW.keyLen - 1)
+        End If
+        HW.keyLen -= 1
+    End If
+    MutexUnlock(HW.mutex)
+    Return k
+End Function
+#Else
 Function XB_GetKey() As String
     Dim As String k = ""
     MutexLock(HW.mutex)
@@ -473,6 +527,7 @@ Function XB_GetKey() As String
     MutexUnlock(HW.mutex)
     Return k
 End Function
+#EndIf
 
 Dim Shared As Double xbInputNums(64)
 Dim Shared As String xbInputStrs(64)
@@ -1136,11 +1191,36 @@ End Sub
 
 
 ' --- PATTERN: Changes sprite character pattern ---
-Sub XB_CallPattern(spNum As Integer, ch As UByte)
+'Sub XB_CallPattern(spNum As Integer, ch As UByte)
+'    If spNum < 1 Or spNum > 32 Then Exit Sub
+'    MutexLock(HW.mutex)
+'    HW.sprites(spNum).charCode = ch
+'    MutexUnlock(HW.mutex)
+'End Sub
+
+Sub XB_CallPattern Overload (spNum As Integer, ch As UByte)
     If spNum < 1 Or spNum > 32 Then Exit Sub
     MutexLock(HW.mutex)
     HW.sprites(spNum).charCode = ch
     MutexUnlock(HW.mutex)
+End Sub
+
+Sub XB_CallPattern Overload (sp1 As Integer, ch1 As UByte, sp2 As Integer, ch2 As UByte)
+    XB_CallPattern(sp1, ch1)
+    XB_CallPattern(sp2, ch2)
+End Sub
+
+Sub XB_CallPattern Overload (sp1 As Integer, ch1 As UByte, sp2 As Integer, ch2 As UByte, sp3 As Integer, ch3 As UByte)
+    XB_CallPattern(sp1, ch1)
+    XB_CallPattern(sp2, ch2)
+    XB_CallPattern(sp3, ch3)
+End Sub
+
+Sub XB_CallPattern Overload (sp1 As Integer, ch1 As UByte, sp2 As Integer, ch2 As UByte, sp3 As Integer, ch3 As UByte, sp4 As Integer, ch4 As UByte)
+    XB_CallPattern(sp1, ch1)
+    XB_CallPattern(sp2, ch2)
+    XB_CallPattern(sp3, ch3)
+    XB_CallPattern(sp4, ch4)
 End Sub
 
 ' --- DELSPRITE: Deactivates 1..N sprites, or all sprites if spNum = -1 (ALL) ---
@@ -1240,13 +1320,53 @@ Sub XB_CallKey Overload (ByVal unit As Double, ByRef keyCode As Double, ByRef st
 
     ' 2. Drain any buffered InKey event from HW mailbox and broadcast to all 6 unit slots
     Dim As String k = XB_GetKey()
-    If Len(k) > 0 Then
-        Dim As Integer newCode = Asc(k)
+    Dim As Integer newCode = -1
+    If Len(k) = 2 AndAlso Asc(k) = 255 Then
+        Dim As Integer sc = Asc(Mid(k, 2, 1))
+        Select Case sc
+            Case 59 To 68 : newCode = sc + 70
+            Case 75       : newCode = 8
+            Case 77       : newCode = 9
+            Case 80       : newCode = 10
+            Case 72       : newCode = 11
+            Case 83       : newCode = 3
+            Case 82       : newCode = 4
+            Case 71       : newCode = 14
+            Case 79       : newCode = 7
+            Case 73       : newCode = 12
+            Case 81       : newCode = 2
+            Case Else     : newCode = sc + 128
+        End Select
+    ElseIf Len(k) >= 1 Then
+        newCode = Asc(k)
         If newCode = 127 Then newCode = 8
+        If (Not HW.headless) AndAlso CBool(MultiKey(FB.SC_CONTROL)) Then
+            If newCode >= 48 AndAlso newCode <= 57 Then newCode += 128
+            If newCode = 61 OrElse newCode = 43 Then newCode = 189
+        End If
+    ElseIf (Not HW.headless) AndAlso CBool(MultiKey(FB.SC_CONTROL)) Then
+        If MultiKey(FB.SC_0) Then newCode = 176
+        If MultiKey(FB.SC_1) Then newCode = 177
+        If MultiKey(FB.SC_2) Then newCode = 178
+        If MultiKey(FB.SC_3) Then newCode = 179
+        If MultiKey(FB.SC_4) Then newCode = 180
+        If MultiKey(FB.SC_5) Then newCode = 181
+        If MultiKey(FB.SC_6) Then newCode = 182
+        If MultiKey(FB.SC_7) Then newCode = 183
+        If MultiKey(FB.SC_8) Then newCode = 184
+        If MultiKey(FB.SC_9) Then newCode = 185
+        If MultiKey(FB.SC_EQUALS) Then newCode = 189
+    End If
+
+    If newCode <> -1 Then
         For idx As Integer = 0 To 5
             unitLatch(idx) = newCode
         Next idx
+        #IfDef __FB_VERSION__
+        latchExpire = Timer + 0.250
+        #Else
         latchExpire = Timer + 0.032
+        #EndIf
     ElseIf Timer > latchExpire Then
         For idx As Integer = 0 To 5
             unitLatch(idx) = -1
@@ -1444,8 +1564,20 @@ End Sub
 Sub XB_CallPoke(ByVal addr As Integer, ByVal v1 As Integer, ByVal v2 As Integer = -1, ByVal v3 As Integer = -1)
 End Sub
 
-Sub XB_CallPeek(ByVal addr As Integer, ByRef outVal As Double)
+Sub XB_CallPeek Overload (ByVal addr As Integer, ByRef outVal As Double)
     outVal = 0
+End Sub
+
+Sub XB_CallPeek Overload (ByVal addr As Integer, ByRef v1 As Double, ByRef v2 As Double)
+    v1 = 0 : v2 = 0
+End Sub
+
+Sub XB_CallPeek Overload (ByVal addr As Integer, ByRef v1 As Double, ByRef v2 As Double, ByRef v3 As Double)
+    v1 = 0 : v2 = 0 : v3 = 0
+End Sub
+
+Sub XB_CallPeek Overload (ByVal addr As Integer, ByRef v1 As Double, ByRef v2 As Double, ByRef v3 As Double, ByRef v4 As Double)
+    v1 = 0 : v2 = 0 : v3 = 0 : v4 = 0
 End Sub
 
 Function XB_Tab(ByVal targetCol As Integer) As String

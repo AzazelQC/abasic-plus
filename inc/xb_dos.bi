@@ -60,7 +60,11 @@ Type XB_FileChannel
     isOpen     As Boolean
     isSocket   As Boolean
     isListener As Boolean
+    isFixed    As Boolean
     fbFileNum  As Integer
+    recLen     As Integer
+    recPos     As Integer
+    recBuf     As String
     sockFd     As Long
     mode       As String
 End Type
@@ -126,6 +130,9 @@ Private Function XB_OpenSocket(ByVal spec As String) As Long
     sa.sin_port   = posix_htons(port)
 
     If UCase(host) = "LISTEN" Or UCase(host) = "SERVER" Then
+        posix_close(fd)
+        fd = posix_socket(AF_INET, SOCK_STREAM Or 2048, IPPROTO_TCP)
+        If fd < 0 Then Return -1
         Dim As Long opt = 1
         posix_setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, @opt, SizeOf(Long))
         sa.sin_addr.s_addr = 0 ' INADDR_ANY
@@ -150,14 +157,53 @@ Private Function XB_OpenSocket(ByVal spec As String) As Long
     Return fd
 End Function
 
+Dim Shared As Integer xbSockInputMax = 0
+Dim Shared As Integer xbSockInputMask = 0
+
+Sub XB_SetSockInput(ByVal maxLen As Integer, ByVal maskAscii As Integer)
+    xbSockInputMax = maxLen
+    xbSockInputMask = maskAscii
+End Sub
+
 Private Function XB_SockReadLine(ByVal fd As Long) As String
     Dim As String res = ""
-    Dim As UByte ch = 0
+    Dim As UByte ch = 0, iacCmd = 0, iacOpt = 0
+    Dim As String crlf = Chr(13) + Chr(10), bsSeq = Chr(8) + " " + Chr(8)
     While HW.systemRunning
         Dim As Integer n = posix_recv(fd, @ch, 1, 0)
         If n <= 0 Then Exit While
-        If ch = 10 Then Exit While
-        If ch <> 13 Then res += Chr(ch)
+        If ch = 255 Then
+            If posix_recv(fd, @iacCmd, 1, 0) <= 0 Then Exit While
+            If iacCmd >= 251 AndAlso iacCmd <= 254 Then
+                If posix_recv(fd, @iacOpt, 1, 0) <= 0 Then Exit While
+            End If
+            Continue While
+        End If
+        If ch = 10 AndAlso Len(res) = 0 Then Continue While
+        If ch = 10 Then
+            posix_send(fd, StrPtr(crlf), 2, &H4000)
+            Exit While
+        End If
+        If ch = 13 Then
+            Dim As UByte peekCh = 0
+            If posix_recv(fd, @peekCh, 1, MSG_PEEK Or MSG_DONTWAIT) = 1 Then
+                If peekCh = 10 OrElse peekCh = 0 Then posix_recv(fd, @peekCh, 1, 0)
+            End If
+            posix_send(fd, StrPtr(crlf), 2, &H4000)
+            Exit While
+        End If
+        If ch = 8 OrElse ch = 127 Then
+            If Len(res) > 0 Then
+                res = Left(res, Len(res) - 1)
+                posix_send(fd, StrPtr(bsSeq), 3, &H4000)
+            End If
+        ElseIf ch >= 32 Then
+            If xbSockInputMax <= 0 OrElse Len(res) < xbSockInputMax Then
+                res += Chr(ch)
+                Dim As String echoCh = Chr(IIf(xbSockInputMask > 0, xbSockInputMask, ch))
+                posix_send(fd, StrPtr(echoCh), 1, &H4000)
+            End If
+        End If
     Wend
     Return res
 End Function
@@ -243,9 +289,9 @@ Function XB_ToLinuxPath(ByVal rawPath As String) As String
     Dim As Boolean hasDev = True
 
     If u = "HDS" Or Left(u, 4) = "HDS." Then
-        baseDir = "" : rest = Mid(p, 5)
+        baseDir = CurDir : rest = Mid(p, 5)
     ElseIf u = "HDS1" Or Left(u, 5) = "HDS1." Then
-        baseDir = "" : rest = Mid(p, 6)
+        baseDir = CurDir : rest = Mid(p, 6)
     ElseIf u = "DSK1" Or Left(u, 5) = "DSK1." Then
         baseDir = "/mnt/dsk1" : rest = Mid(p, 6)
     ElseIf u = "DSK2" Or Left(u, 5) = "DSK2." Then
@@ -374,7 +420,7 @@ Sub XB_Open(ByVal chNum As Integer, ByVal tiSpec As String, ByVal flagsStr As St
 
     Dim As Integer fbNum = FreeFile, res = -1
     Select Case mode
-        Case "INPUT"  : res = Open(target For Binary Access Read As #fbNum)
+        Case "INPUT"  : res = Open(target For Input As #fbNum)
         Case "OUTPUT" : res = Open(target For Output As #fbNum)
         Case "APPEND" : res = Open(target For Append As #fbNum)
         Case Else     : res = Open(target For Binary As #fbNum)
@@ -385,9 +431,108 @@ Sub XB_Open(ByVal chNum As Integer, ByVal tiSpec As String, ByVal flagsStr As St
     XB_Channels(chNum).isOpen     = True
     XB_Channels(chNum).isSocket   = False
     XB_Channels(chNum).isListener = False
+    Dim As Integer parsedRecLen = 0
+    For fi As Integer = 1 To Len(uFlags)
+        Dim As Integer ac = Asc(Mid(uFlags, fi, 1))
+        If ac >= 48 AndAlso ac <= 57 Then
+            parsedRecLen = Val(Mid(uFlags, fi))
+            Exit For
+        End If
+    Next fi
+    XB_Channels(chNum).isFixed    = (InStr(uFlags, "FIXED") > 0 OrElse InStr(uFlags, "RELATIVE") > 0)
+    XB_Channels(chNum).recLen     = IIf(parsedRecLen > 0, parsedRecLen, IIf(XB_Channels(chNum).isFixed, 80, 256))
+    XB_Channels(chNum).recPos     = 0
+    XB_Channels(chNum).recBuf     = ""
     XB_Channels(chNum).fbFileNum  = fbNum
     XB_Channels(chNum).mode       = mode
     xbLastErr = 0
+End Sub
+
+Sub XB_LoadFixedRec(ByVal chNum As Integer)
+    Dim As Integer rlen = IIf(XB_Channels(chNum).recLen > 0, XB_Channels(chNum).recLen, 80)
+    Dim As Integer fbNum = XB_Channels(chNum).fbFileNum
+    Dim As LongInt fsize = Lof(fbNum)
+    Dim As LongInt curPos = Seek(fbNum) - 1
+    If curPos < 0 Then curPos = 0
+    Dim As LongInt avail = fsize - curPos
+    If avail <= 0 Then
+        XB_Channels(chNum).recBuf = ""
+        XB_Channels(chNum).recPos = 1
+        Exit Sub
+    End If
+    Dim As Integer toRead = IIf(avail < rlen, CInt(avail), rlen)
+    Dim As String buf = Space(toRead)
+    Get #fbNum, , buf
+    XB_Channels(chNum).recBuf = buf
+    XB_Channels(chNum).recPos = 1
+End Sub
+
+Function XB_NextFixedField(ByVal chNum As Integer) As String
+    If XB_Channels(chNum).recPos <= 0 Then
+        XB_LoadFixedRec(chNum)
+    End If
+    Dim As String buf = XB_Channels(chNum).recBuf
+    Dim As Integer p = XB_Channels(chNum).recPos
+    Dim As Integer blen = Len(buf)
+    If p > blen Then Return ""
+
+    ' Strip CR/LF at end of record buffer if present
+    While blen > 0 AndAlso (Asc(buf, blen) = 10 OrElse Asc(buf, blen) = 13)
+        blen -= 1
+    Wend
+    If p > blen Then
+        XB_Channels(chNum).recPos = blen + 1
+        Return ""
+    End If
+
+    ' Check if record uses explicit comma delimiters
+    Dim As Integer commaPos = InStr(p, Left(buf, blen), ",")
+    If commaPos > 0 Then
+        Dim As String fld = Trim(Mid(buf, p, commaPos - p))
+        XB_Channels(chNum).recPos = commaPos + 1
+        Return fld
+    End If
+
+    ' Otherwise parse TI BASIC 14-column print-zone / multi-space padded field
+    Dim As Integer startP = p
+    While startP <= blen AndAlso Asc(buf, startP) = 32
+        startP += 1
+    Wend
+    If startP > blen Then
+        XB_Channels(chNum).recPos = blen + 1
+        Return ""
+    End If
+
+    ' Advance across single-space words until 2+ consecutive spaces or 14-col zone boundary
+    Dim As Integer zoneEnd = (((startP - 1) \ 14) + 1) * 14
+    Dim As Integer endP = startP
+    While endP <= blen
+        If Asc(buf, endP) = 32 Then
+            ' Two consecutive spaces always terminate a padded field
+            If endP + 1 <= blen AndAlso Asc(buf, endP + 1) = 32 Then Exit While
+            ' Reaching or passing the 14-column comma zone with a space terminates the field
+            If endP >= zoneEnd Then Exit While
+        End If
+        endP += 1
+    Wend
+
+    Dim As String fld = RTrim(Mid(buf, startP, endP - startP))
+    ' Advance recPos past trailing pad spaces to the next field
+    While endP <= blen AndAlso Asc(buf, endP) = 32
+        endP += 1
+    Wend
+    XB_Channels(chNum).recPos = endP
+    Return fld
+End Function
+
+Sub XB_SeekRec(ByVal chNum As Integer, ByVal recNum As Integer)
+    If chNum < 1 Or chNum > 255 Then Exit Sub
+    If (Not XB_Channels(chNum).isOpen) Or XB_Channels(chNum).isSocket Then Exit Sub
+    Dim As Integer rlen = IIf(XB_Channels(chNum).recLen > 0, XB_Channels(chNum).recLen, 256)
+    Seek #XB_Channels(chNum).fbFileNum, (CLngInt(recNum) * rlen) + 1
+    If XB_Channels(chNum).isFixed Then
+        XB_LoadFixedRec(chNum)
+    End If
 End Sub
 
 Sub XB_Close(ByVal chNum As Integer)
@@ -426,6 +571,8 @@ Sub XB_InputFileStr(ByVal chNum As Integer, ByRef outStr As String)
     If cbool(chNum < 1 Or chNum > 255) Or (Not XB_Channels(chNum).isOpen) Then xbLastErr = 4 : Exit Sub
     If XB_Channels(chNum).isSocket Then
         outStr = XB_SockReadLine(XB_Channels(chNum).sockFd)
+    ElseIf XB_Channels(chNum).isFixed Then
+        outStr = XB_NextFixedField(chNum)
     Else
         Input #XB_Channels(chNum).fbFileNum, outStr
     End If
@@ -435,6 +582,8 @@ Sub XB_InputFileNum(ByVal chNum As Integer, ByRef outNum As Double)
     If cbool(chNum < 1 Or chNum > 255) Or (Not XB_Channels(chNum).isOpen) Then xbLastErr = 4 : Exit Sub
     If XB_Channels(chNum).isSocket Then
         outNum = Val(XB_SockReadLine(XB_Channels(chNum).sockFd))
+    ElseIf XB_Channels(chNum).isFixed Then
+        outNum = Val(XB_NextFixedField(chNum))
     Else
         Input #XB_Channels(chNum).fbFileNum, outNum
     End If
@@ -443,10 +592,37 @@ End Sub
 Sub XB_PrintFile(ByVal chNum As Integer, ByVal text As String, ByVal newLine As Boolean = True)
     If cbool(chNum < 1 Or chNum > 255) Or (Not XB_Channels(chNum).isOpen) Then xbLastErr = 4 : Exit Sub
     If XB_Channels(chNum).isSocket Then
+#IfDef __FB_VERSION__
+        Dim As String raw = text
+        Dim As Boolean isTelnetCmd = (Len(raw) >= 3 AndAlso Asc(raw, 1) = 255 AndAlso (Asc(raw, 2) >= 250 AndAlso Asc(raw, 2) <= 254))
+        If Not isTelnetCmd AndAlso InStr(raw, Chr(255)) > 0 Then
+            Dim As String esc = ""
+            For idx As Integer = 1 To Len(raw)
+                Dim As UByte b = Asc(raw, idx)
+                esc += Chr(b)
+                If b = 255 Then esc += Chr(255)
+            Next idx
+            raw = esc
+        End If
+        Dim As String payload = IIf(newLine, raw + !"\r\n", raw)
+        Dim As Integer total = Len(payload), sent = 0
+        While sent < total
+            Dim As Integer rc = posix_send(XB_Channels(chNum).sockFd, Cast(Any Ptr, StrPtr(payload)) + sent, total - sent, &H4000)
+            If rc <= 0 Then xbLastErr = 7 : Exit While
+            sent += rc
+        Wend
+#Else
         Dim As String payload = IIf(newLine, text + !"\r\n", text)
         If Len(payload) > 0 Then
             If posix_send(XB_Channels(chNum).sockFd, StrPtr(payload), Len(payload), 0) < 0 Then xbLastErr = 7
         End If
+#EndIf
+    ElseIf XB_Channels(chNum).isFixed Then
+        Dim As Integer rlen = IIf(XB_Channels(chNum).recLen > 0, XB_Channels(chNum).recLen, 80)
+        Dim As String recOut = Left(text + Space(rlen), rlen)
+        Put #XB_Channels(chNum).fbFileNum, , recOut
+        XB_Channels(chNum).recBuf = recOut
+        XB_Channels(chNum).recPos = 1
     Else
         If newLine Then
             Print #XB_Channels(chNum).fbFileNum, text
@@ -456,6 +632,42 @@ Sub XB_PrintFile(ByVal chNum As Integer, ByVal text As String, ByVal newLine As 
     End If
 End Sub
 
+#IfDef __FB_VERSION__
+Sub XB_SendTextFile(ByVal chNum As Integer, ByVal tiPath As String, ByVal isLocal As Integer)
+    Dim As String hostPath = XB_ToLinuxPath(tiPath)
+    Dim As FILE Ptr fp = fopen(StrPtr(hostPath), "rb")
+    If fp = 0 Then xbLastErr = 7 : Exit Sub
+    Dim As String outBuf = ""
+    Dim As Integer ch = fgetc(fp)
+    While ch <> -1
+        If ch = 26 Then Exit While
+        If ch = 10 Then
+            If isLocal <> 0 Then outBuf += Chr(10) Else outBuf += !"\r\n"
+        ElseIf ch <> 13 Then
+            outBuf += Chr(ch)
+        End If
+        If Len(outBuf) >= 1024 Then
+            If isLocal <> 0 Then
+                XB_Print(outBuf, False)
+            Else
+                XB_PrintFile(chNum, outBuf, False)
+            End If
+            outBuf = ""
+        End If
+        ch = fgetc(fp)
+    Wend
+    fclose(fp)
+    If Len(outBuf) > 0 Then
+        If isLocal <> 0 Then
+            XB_Print(outBuf, False)
+        Else
+            XB_PrintFile(chNum, outBuf, False)
+        End If
+    End If
+End Sub
+#EndIf
+
+
 ' Accept an incoming TCP connection from listener channel listenCh onto clientCh
 Sub XB_CallAccept(ByVal listenCh As Integer, ByVal clientCh As Integer)
     If listenCh < 1 Or listenCh > 255 Or clientCh < 1 Or clientCh > 255 Then xbLastErr = 2 : Exit Sub
@@ -463,7 +675,11 @@ Sub XB_CallAccept(ByVal listenCh As Integer, ByVal clientCh As Integer)
     If XB_Channels(clientCh).isOpen Then xbLastErr = 3 : Exit Sub
 
     Dim As Long cfd = posix_accept(XB_Channels(listenCh).sockFd, 0, 0)
-    If cfd < 0 Then xbLastErr = 7 : Exit Sub
+    If cfd < 0 Then
+        If *posix_errno() = 11 Then Sleep 20, 1
+        xbLastErr = 7
+        Exit Sub
+    End If
 
     XB_Channels(clientCh).isOpen     = True
     XB_Channels(clientCh).isSocket   = True
@@ -503,6 +719,17 @@ Function XB_ReadChannelByte(ByVal ch As Integer, ByRef outByte As UByte) As Inte
             n = posix_recv(XB_Channels(ch).sockFd, @outByte, 1, MSG_DONTWAIT)
         End If
         If n = 1 Then
+            #IfDef __FB_VERSION__
+            If outByte = 255 Then
+                Dim As UByte iacCmd = 0, iacOpt = 0
+                If posix_recv(XB_Channels(ch).sockFd, @iacCmd, 1, 0) = 1 Then
+                    If iacCmd >= 251 AndAlso iacCmd <= 254 Then
+                        posix_recv(XB_Channels(ch).sockFd, @iacOpt, 1, 0)
+                    End If
+                End If
+                Return 0
+            End If
+            #EndIf
             If outByte = 127 Then outByte = 8
             Return 1
         ElseIf n = 0 Then
@@ -529,5 +756,10 @@ Function XB_IsChannelOpen(ByVal ch As Integer) As Boolean
 End Function
 
 Function XB_Fork() As Long
-    Return posix_fork()
+    Dim As Long pid = posix_fork()
+    If pid = 0 Then
+        HW.headless = True
+        HW.mutex = MutexCreate()
+    End If
+    Return pid
 End Function

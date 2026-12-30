@@ -14,6 +14,8 @@
 ' You should have received a copy of the GNU General Public License
 ' along with this program.  If not, see <https://gnu.org>.
 
+declare function filter_ti_special_vars(byval s as string) as string
+declare function is_prescan_var_list(byval s as string) as boolean
 declare function filter_display_accept(byval code_line as string) as string
 declare function filter_multi_assign(byval code_line as string) as string
 declare function filter_firstpass (byval my_text as string) as string
@@ -51,7 +53,13 @@ declare function filter_data_quotes(byval stmt as string) as string
 declare function filter_for(byval stmt as string) as string
 declare function is_user_sub(byval ident_name as string) as boolean
 declare function filter_x3113_intrinsics(byval stmt as string) as string
+declare function find_kw_paren(byval s as string, byval kw as string, byref open_p as integer) as integer
+declare sub add_ref_line(byval lbl as string)
+declare function filter_ti_display_print(byval s as string) as string
+declare function expand_if_block(byval s as string) as string
 
+dim shared as integer defined_lines(2000), def_line_count = 0
+dim shared as integer referenced_lines(2000), ref_line_count = 0
 dim shared as string my_dim_variables(1000)
 dim shared as string user_sub_names(500)
 dim shared as integer user_sub_count = 0
@@ -128,7 +136,7 @@ print #5, "' This file is for module-level Extended Basic DATA statements"
 print #6, "' This file is for module-level Extended Basic DATA declare sub statements"
 
 dim as string logical_line = "", next_raw = ""
-dim as boolean have_pending = false
+dim as boolean have_pending = false, pp_skip = false
 
 do while cbool(not eof(1)) orelse have_pending
 	dim as string my_input(200), my_temp(200), stmt
@@ -144,79 +152,130 @@ do while cbool(not eof(1)) orelse have_pending
 
 	if len(logical_line) = 0 then continue do
 
-	' Strip inline ! or ' comments on starting line
-	logical_line = strip_inline_bang(logical_line)
-	if len(logical_line) = 0 then continue do
+	' Extract leading line number FIRST so REM / ! / ' lines are recorded in defined_lines()
+	dim as integer num_digits = 0
+	do while num_digits < len(logical_line) andalso _
+	         asc(mid(logical_line, num_digits + 1, 1)) >= 48 andalso _
+	         asc(mid(logical_line, num_digits + 1, 1)) <= 57
+		num_digits += 1
+	loop
 
-	' Fold following unnumbered lines as "::" continuations ONLY when logical_line starts with a line number
-	dim as integer start_asc = asc(left(logical_line, 1))
-	if start_asc >= 48 andalso start_asc <= 57 then
+	if num_digits > 0 then
+		program_counter = val(left(logical_line, num_digits))
+		logical_line = trim(mid(logical_line, num_digits + 1))
+		if left(logical_line, 2) <> "!#" then logical_line = strip_inline_bang(logical_line)
+
+		' Fold following unnumbered lines as "::" continuations
 		do while not eof(1)
 			line input #1, next_raw
 			next_raw = trim(replace_tabs(next_raw))
 			if len(next_raw) = 0 then continue do
 
-			next_raw = strip_inline_bang(next_raw)
-			if len(next_raw) = 0 then continue do
-
 			dim as integer first_asc = asc(left(next_raw, 1))
-			if first_asc >= 48 andalso first_asc <= 57 then
+			if (first_asc >= 48 andalso first_asc <= 57) orelse left(next_raw, 2) = "!#" then
 				have_pending = true
 				exit do
 			end if
 
-			logical_line = logical_line + " :: " + next_raw
+			next_raw = strip_inline_bang(next_raw)
+			if len(next_raw) = 0 then continue do
+
+			if len(logical_line) > 0 then
+				logical_line = logical_line + " :: " + next_raw
+			else
+				logical_line = next_raw
+			end if
 		loop
-	end if
 
-	my_input(0) = logical_line
-
-	' Check if logical line starts with digits (classic line number) or is unnumbered
-	dim as integer num_digits = 0
-	do while num_digits < len(my_input(0)) andalso _
-	         asc(mid(my_input(0), num_digits + 1, 1)) >= 48 andalso _
-	         asc(mid(my_input(0), num_digits + 1, 1)) <= 57
-		num_digits += 1
-	loop
-
-	if num_digits > 0 then
-		program_counter = val(left(my_input(0), num_digits))
-		my_input(0) = trim(mid(my_input(0), num_digits + 1))
-
-		if len(my_input(0)) = 0 then
-			if not in_sub then print #2, "L_"; trim(str(program_counter)); ":"
+		if left(logical_line, 2) = "!#" then
+			dim as string d_cmd = ucase(trim(mid(logical_line, 3)))
+			if left(d_cmd, 5) = "IFDEF" then
+				dim as string sym = trim(mid(d_cmd, 6))
+				pp_skip = (sym <> "__FB_VERSION__" andalso sym <> "__FB_LINUX__" andalso sym <> "__FB_64BIT__")
+			elseif left(d_cmd, 6) = "IFNDEF" then
+				dim as string sym = trim(mid(d_cmd, 7))
+				pp_skip = (sym = "__FB_VERSION__" orelse sym = "__FB_LINUX__" orelse sym = "__FB_64BIT__")
+			elseif d_cmd = "ELSE" then
+				pp_skip = not pp_skip
+			elseif d_cmd = "ENDIF" then
+				pp_skip = false
+			end if
 			continue do
 		end if
+		if pp_skip then continue do
 
-		if ucase(left(my_input(0), 5)) <> "CASE " then
-			if in_sub orelse ucase(left(my_input(0), 4)) = "SUB " then
+		if left(logical_line, 2) = "!#" then
+            dim as string d_cmd = ucase(trim(mid(logical_line, 3)))
+            if left(d_cmd, 5) = "IFDEF" then
+                dim as string sym = trim(mid(d_cmd, 6))
+                pp_skip = (sym <> "__FB_VERSION__" andalso sym <> "__FB_LINUX__" andalso sym <> "__FB_64BIT__")
+            elseif left(d_cmd, 6) = "IFNDEF" then
+                dim as string sym = trim(mid(d_cmd, 7))
+                pp_skip = (sym = "__FB_VERSION__" orelse sym = "__FB_LINUX__" orelse sym = "__FB_64BIT__")
+            elseif d_cmd = "ELSE" then
+                pp_skip = not pp_skip
+            elseif d_cmd = "ENDIF" then
+                pp_skip = false
+            end if
+            continue do
+        end if
+        if pp_skip then continue do
+
+        ' Always record and emit labels for every numbered line (including REM, !, ', blank, or executable)
+		if ucase(left(logical_line, 5)) <> "CASE " then
+			def_line_count += 1
+			defined_lines(def_line_count) = program_counter
+			if in_sub orelse ucase(left(logical_line, 4)) = "SUB " then
 				print #4, "L_"; trim(str(program_counter)); ":"
 			else
 				print #2, "L_"; trim(str(program_counter)); ":"
 			end if
 		end if
+
+
+
+		' Skip REM/comment/blank lines after emitting their L_<line>: code label
+		dim as string u_chk = ucase(logical_line)
+		if len(logical_line) = 0 orelse left(logical_line, 1) = "!" orelse left(logical_line, 1) = "'" orelse _
+		   u_chk = "REM" orelse left(u_chk, 4) = "REM " then
+			continue do
+		end if
+
 	else
 		program_counter = 0
+		if left(logical_line, 2) = "!#" then
+			dim as string d_cmd = ucase(trim(mid(logical_line, 3)))
+			if left(d_cmd, 5) = "IFDEF" then
+				dim as string sym = trim(mid(d_cmd, 6))
+				pp_skip = (sym <> "__FB_VERSION__" andalso sym <> "__FB_LINUX__" andalso sym <> "__FB_64BIT__")
+			elseif left(d_cmd, 6) = "IFNDEF" then
+				dim as string sym = trim(mid(d_cmd, 7))
+				pp_skip = (sym = "__FB_VERSION__" orelse sym = "__FB_LINUX__" orelse sym = "__FB_64BIT__")
+			elseif d_cmd = "ELSE" then
+				pp_skip = not pp_skip
+			elseif d_cmd = "ENDIF" then
+				pp_skip = false
+			end if
+			continue do
+		end if
+		if pp_skip then continue do
+		logical_line = strip_inline_bang(logical_line)
+		if len(logical_line) = 0 then continue do
 	end if
 
+	my_input(0) = logical_line
 	feedback_counter = 0
 	my_counter = 0  
 	dim as boolean in_if_line = false
 	
+	my_input(0) = filter_ti_display_print(my_input(0))
 	my_input(0) = filter_single_colon(my_input(0))
+	my_input(0) = expand_if_block(my_input(0))
+
 	my_temp(0) = filter_firstpass(my_input(0))
 	seperator_location = instr(my_temp(my_counter), "::")		
 
 	do while seperator_location > 0
-		dim as string left_part = trim(left(my_temp(my_counter), seperator_location - 1))
-		if in_if_line orelse ucase(left(left_part, 3)) = "IF " then
-			in_if_line = true
-			mid(my_temp(my_counter), seperator_location, 2) = " :"
-			mid(my_input(my_counter), seperator_location, 2) = " :"
-			seperator_location = instr(my_temp(my_counter), "::")
-			continue do
-		end if
-
 		if seperator_location > 1 then
 			my_temp(my_counter + 1) = trim(mid(my_temp(my_counter), seperator_location + 2))
 			my_input(my_counter + 1) = trim(mid(my_input(my_counter), seperator_location + 2))
@@ -231,10 +290,18 @@ do while cbool(not eof(1)) orelse have_pending
 		seperator_location = instr(my_temp(my_counter), "::")		
 	loop
 
+
 	' Process EACH split statement individually
 	for feedback_counter = 0 to my_counter
 		stmt = trim(my_input(feedback_counter))
 		if len(stmt) = 0 then continue for
+		if ucase(left(stmt, 5)) = "IMAGE" andalso (len(stmt) = 5 orelse mid(stmt, 6, 1) = " " orelse mid(stmt, 6, 1) = ":") then continue for
+
+		' Normalize legal TI-99/4A variable chars (@, [, \, ]) before parsing
+		stmt = filter_ti_special_vars(stmt)
+
+		' Skip TI Extended BASIC !@P- prescan variable declaration lists (e.g. 105 @,A,A$,PG$())
+		if is_prescan_var_list(stmt) then continue for
 
 		' 0. Normalize 1964 Dartmouth spaced keywords (GO TO, GO SUB, DEF FN, SUB END, SUB EXIT)
 		stmt = filter_dartmouth_norm(stmt)
@@ -269,7 +336,6 @@ do while cbool(not eof(1)) orelse have_pending
 			total_data_items += count_data_items(stmt)
 			continue for
 		end if
-
 
 		' 3. Rewrite CALL statements to XB_Call*
 		stmt = filter_xb_calls(stmt)
@@ -375,7 +441,7 @@ do while cbool(not eof(1)) orelse have_pending
 			end if
 		end if
 
-				' 4. Hoist DIM array statements (supports comma-separated multi-DIM & OPTION BASE)
+		' 4. Hoist DIM array statements (supports comma-separated multi-DIM & OPTION BASE)
 		if ucase(left(stmt, 4)) = "DIM " then
 			dim as string raw_list = trim(mid(stmt, 5))
 			dim as string item = ""
@@ -459,6 +525,7 @@ do while cbool(not eof(1)) orelse have_pending
 
 		' 5b. Extract user SUB ... SUBEND definitions to xb_converted_subs.bi (#4)
 		if ucase(left(stmt, 4)) = "SUB " then
+			stmt = "SUB xb_sub_" + ltrim(mid(stmt, 5))
 			in_sub = true
 			dim as integer p1 = instr(stmt, "(")
 			dim as integer p2 = instr(stmt, ")")
@@ -542,26 +609,26 @@ do while cbool(not eof(1)) orelse have_pending
 		end if
 
 		if in_sub then
-            dim as integer se_pos = 1
-            dim as boolean se_q = false
-            do while se_pos <= len(stmt)
-                dim as string c_se = mid(stmt, se_pos, 1)
-                if c_se = chr(34) then
-                    se_q = not se_q
-                elseif (not se_q) andalso ucase(mid(stmt, se_pos, 7)) = "SUBEXIT" then
-                    dim as string prev_se = iif(se_pos > 1, mid(stmt, se_pos - 1, 1), " ")
-                    dim as string next_se = iif(se_pos + 7 <= len(stmt), mid(stmt, se_pos + 7, 1), " ")
-                    if (not is_ident_char(prev_se)) andalso (not is_ident_char(next_se)) then
-                        stmt = left(stmt, se_pos - 1) + "Exit Sub" + mid(stmt, se_pos + 7)
-                        se_pos += 8
-                        continue do
-                    end if
-                end if
-                se_pos += 1
-            loop
-            print #4, tab(4); stmt
-        else
+			dim as integer se_pos = 1
+			dim as boolean se_q = false
 
+			do while se_pos <= len(stmt)
+			dim as string c_se = mid(stmt, se_pos, 1)
+			if c_se = chr(34) then
+			    se_q = not se_q
+			elseif (not se_q) andalso ucase(mid(stmt, se_pos, 7)) = "SUBEXIT" then
+			    dim as string prev_se = iif(se_pos > 1, mid(stmt, se_pos - 1, 1), " ")
+			    dim as string next_se = iif(se_pos + 7 <= len(stmt), mid(stmt, se_pos + 7, 1), " ")
+			    if (not is_ident_char(prev_se)) andalso (not is_ident_char(next_se)) then
+				stmt = left(stmt, se_pos - 1) + "Exit Sub" + mid(stmt, se_pos + 7)
+				se_pos += 8
+				continue do
+			    end if
+			end if
+			se_pos += 1
+			loop
+			print #4, tab(4); stmt
+		else
 			' 8. Write final statement (guard IEEE-754 / 0 inside WHEN EXCEPTION blocks)
 			if when_counter > 0 andalso (instr(stmt, "/ 0") > 0 orelse instr(stmt, "/0") > 0) then
 				stmt = stmt + " : Error 11"
@@ -582,6 +649,24 @@ for output_counter = 1 to my_dim_counter
 	print #3, tab(4); my_dim_variables(output_counter)
 next
 
+if ref_line_count > 0 then
+    dim as boolean has_missing = false
+    for r_i as integer = 1 to ref_line_count
+        dim as integer tgt = referenced_lines(r_i)
+        dim as boolean found = false
+        for d_i as integer = 1 to def_line_count
+            if defined_lines(d_i) = tgt then found = true : exit for
+        next d_i
+        if not found then
+            if not has_missing then
+                print #2, "    goto L_PROGRAM_EXIT"
+                has_missing = true
+            end if
+            print #2, "L_"; trim(str(tgt)); ": goto L_PROGRAM_EXIT"
+        end if
+    next r_i
+end if
+
 if gosub_counter > 0 then
     print #2, "    goto L_PROGRAM_EXIT"
     print #2, "L_GOSUB_RETURN:"
@@ -598,33 +683,128 @@ if gosub_counter > 0 then
 end if
 
 close
-end
 
-print #2, ""
-print #3, tab(4); "dim shared as integer gosub_stack(64)"
-print #3, tab(4); "dim shared as integer gosub_sp = 0"
-
-for output_counter = 1 to my_dim_counter
-	print #3, tab(4); my_dim_variables(output_counter)
-next
-
-if gosub_counter > 0 then
-    print #2, "    goto L_PROGRAM_EXIT"
-    print #2, "L_GOSUB_RETURN:"
-    print #2, "    if gosub_sp > 0 then"
-    print #2, "        dim as integer ret_id = gosub_stack(gosub_sp)"
-    print #2, "        gosub_sp -= 1"
-    print #2, "        select case ret_id"
-    for output_counter = 1 to gosub_counter
-        print #2, "            case "; trim(str(output_counter)); " : goto L_RET_"; trim(str(output_counter))
-    next
-    print #2, "        end select"
-    print #2, "    end if"
-'   print #2, "L_PROGRAM_EXIT:"
+if data_line_count > 0 then
+    dim as string post_files(1 to 2) = { _
+        "/opt/xbc/.trans_code/xb_converted_program.bi", _
+        "/opt/xbc/.trans_code/xb_converted_subs.bi" _
+    }
+    for pf as integer = 1 to 2
+        if open(post_files(pf) for input as #6) = 0 then
+            dim as string all_lines()
+            dim as integer line_cnt = 0
+            dim as boolean changed = false
+            do while not eof(6)
+                line_cnt += 1
+                redim preserve all_lines(1 to line_cnt)
+                line input #6, all_lines(line_cnt)
+                dim as integer rpos = instr(all_lines(line_cnt), "Restore L_DATA_")
+                if rpos > 0 then
+                    dim as integer nstart = rpos + 15
+                    dim as integer nend = nstart
+                    do while nend <= len(all_lines(line_cnt)) andalso _
+                             asc(mid(all_lines(line_cnt), nend, 1)) >= 48 andalso _
+                             asc(mid(all_lines(line_cnt), nend, 1)) <= 57
+                        nend += 1
+                    loop
+                    if nend > nstart then
+                        dim as integer tnum = val(mid(all_lines(line_cnt), nstart, nend - nstart))
+                        dim as integer mapped_line = data_line_nums(data_line_count)
+                        dim as integer mapped_off = data_line_offsets(data_line_count)
+                        for d_i as integer = 1 to data_line_count
+                            if data_line_nums(d_i) >= tnum then
+                                mapped_line = data_line_nums(d_i)
+                                mapped_off = data_line_offsets(d_i)
+                                exit for
+                            end if
+                        next d_i
+                        if mapped_line <> tnum then
+                            dim as string old_str = "Restore L_DATA_" + trim(str(tnum)) + " : xb_data_cursor = 0"
+                            dim as string new_str = "Restore L_DATA_" + trim(str(mapped_line)) + " : xb_data_cursor = " + trim(str(mapped_off))
+                            dim as integer opos = instr(all_lines(line_cnt), old_str)
+                            if opos > 0 then
+                                all_lines(line_cnt) = left(all_lines(line_cnt), opos - 1) + new_str + mid(all_lines(line_cnt), opos + len(old_str))
+                                changed = true
+                            end if
+                        end if
+                    end if
+                end if
+            loop
+            close #6
+            if changed then
+                open post_files(pf) for output as #6
+                for li as integer = 1 to line_cnt
+                    print #6, all_lines(li)
+                next li
+                close #6
+            end if
+        end if
+    next pf
 end if
 
-close
 end
+
+function filter_ti_special_vars(byval s as string) as string
+    dim as string res = ""
+    dim as boolean in_q = false
+    for i as integer = 1 to len(s)
+        dim as string ch = mid(s, i, 1)
+        if ch = chr(34) then
+            in_q = not in_q
+            res += ch
+        elseif not in_q then
+            select case ch
+                case "@" : res += "xb_ti_at"
+                case "[" : res += "xb_ti_lbrk"
+                case "\" : res += "xb_ti_bslash"
+                case "]" : res += "xb_ti_rbrk"
+                case "_"
+                    dim as string prev_u = iif(i > 1, mid(s, i - 1, 1), " ")
+                    dim as string next_u = iif(i < len(s), mid(s, i + 1, 1), " ")
+                    if (not is_ident_char(prev_u)) andalso (not is_ident_char(next_u)) then
+                        res += "xb_ti_under"
+                    else
+                        res += "_"
+                    end if
+                case else : res += ch
+            end select
+        else
+            res += ch
+        end if
+    next i
+    return res
+end function
+
+function is_prescan_var_list(byval s as string) as boolean
+    dim as string t = trim(s)
+    if len(t) = 0 orelse instr(t, ",") = 0 then return false
+    if instr(t, "=") > 0 orelse instr(t, " ") > 0 orelse instr(t, ":") > 0 orelse instr(t, chr(34)) > 0 then return false
+    dim as string item = ""
+    dim as integer depth = 0
+    for i as integer = 1 to len(t) + 1
+        dim as string ch = iif(i <= len(t), mid(t, i, 1), ",")
+        if ch = "(" then
+            depth += 1
+            item += ch
+        elseif ch = ")" then
+            depth -= 1
+            item += ch
+        elseif ch = "," andalso depth = 0 then
+            item = trim(item)
+            if len(item) = 0 then return false
+            if right(item, 2) = "()" then item = left(item, len(item) - 2)
+            if right(item, 1) = "$" orelse right(item, 1) = "%" then item = left(item, len(item) - 1)
+            if len(item) = 0 then return false
+            for k as integer = 1 to len(item)
+                if not is_ident_char(mid(item, k, 1)) then return false
+            next k
+            item = ""
+        else
+            item += ch
+        end if
+    next i
+    return true
+end function
 
 function filter_jumps(byval code_line as string) as string
     dim as string trimmed = trim(code_line)
@@ -647,9 +827,10 @@ function filter_jumps(byval code_line as string) as string
         dim as string err_arg = trim(mid(trimmed, 10))
         if ucase(err_arg) = "STOP" then
             return "xbErrorTrapActive = 0 : On Error Goto 0"
-        elseif ucase(left(err_arg, 5)) = "GOTO " then
-            dim as string e_lbl = trim(mid(err_arg, 6))
-            dim as string fb_elbl = iif(val(e_lbl) > 0, "L_" + e_lbl, e_lbl)
+        else
+            dim as string e_lbl = err_arg
+            if ucase(left(e_lbl, 5)) = "GOTO " then e_lbl = trim(mid(e_lbl, 6))
+            dim as string fb_elbl = iif(val(e_lbl) > 0, "L_" + trim(str(val(e_lbl))), e_lbl)
             return "xbErrorTrapActive = 1 : On Error Goto " + fb_elbl
         end if
     end if
@@ -734,6 +915,8 @@ function filter_jumps(byval code_line as string) as string
                             if len(lbl) > 0 then
                                 case_idx += 1
                                 dim as string fb_lbl = iif(val(lbl) > 0, "L_" + lbl, lbl)
+                                add_ref_line(lbl)
+
                                 if jump_kind = "GOTO" then
                                     rebuilt += "Case " + trim(str(case_idx)) + " : goto " + fb_lbl + !"\n"
                                 else
@@ -755,141 +938,8 @@ function filter_jumps(byval code_line as string) as string
         end if
         pos_idx += 1
     loop
-
-    ' 2. GOSUB <linenum|label> (both standalone and after THEN/ELSE)
-    dim as boolean had_gosub = false
-    in_quotes = false
-    pos_idx = 1
-    do while pos_idx <= len(trimmed)
-        dim as string ch = mid(trimmed, pos_idx, 1)
-        if ch = chr(34) then
-            in_quotes = not in_quotes
-        elseif (not in_quotes) andalso ucase(mid(trimmed, pos_idx, 6)) = "GOSUB " then
-            before_kw = left(trimmed, pos_idx - 1)
-            tok_end = pos_idx + 6
-            do while tok_end <= len(trimmed) andalso mid(trimmed, tok_end, 1) = " "
-                tok_end += 1
-            loop
-            dim as integer tok_start = tok_end
-            do while tok_end <= len(trimmed) andalso is_ident_char(mid(trimmed, tok_end, 1))
-                tok_end += 1
-            loop
-            target_lbl = mid(trimmed, tok_start, tok_end - tok_start)
-            after_kw = mid(trimmed, tok_end)
-
-            if len(target_lbl) > 0 then
-                dim as string fb_target = iif(val(target_lbl) > 0, "L_" + target_lbl, target_lbl)
-                gosub_counter += 1
-                call_id = gosub_counter
-                dim as string call_code = "gosub_sp += 1 : gosub_stack(gosub_sp) = " + trim(str(call_id)) + _
-                                          " : goto " + fb_target + !" :\nL_RET_" + trim(str(call_id)) + ":"
-                trimmed = before_kw + call_code + after_kw
-                pos_idx = len(before_kw) + len(call_code) + 1
-                had_gosub = true
-                continue do
-            end if
-        end if
-        pos_idx += 1
-    loop
-
-    ' If a single-line IF expanded a GOSUB onto new lines, flatten it with conditional GOTO
-    ' so L_RET_n: stays at top-level scope and never crosses local temporary variables
-    if had_gosub andalso ucase(left(trimmed, 3)) = "IF " then
-        dim as integer then_pos = 0, else_pos = 0
-        in_quotes = false
-        pos_idx = 4
-        do while pos_idx <= len(trimmed)
-            dim as string ch = mid(trimmed, pos_idx, 1)
-            if ch = chr(34) then
-                in_quotes = not in_quotes
-            elseif not in_quotes then
-                if then_pos = 0 andalso ucase(mid(trimmed, pos_idx, 6)) = " THEN " then
-                    then_pos = pos_idx
-                elseif then_pos > 0 andalso else_pos = 0 andalso ucase(mid(trimmed, pos_idx, 6)) = " ELSE " then
-                    else_pos = pos_idx
-                    exit do
-                end if
-            end if
-            pos_idx += 1
-        loop
-
-'        if then_pos > 0 then
-'            dim as string cond_expr = trim(mid(trimmed, 4, then_pos - 4))
-'            dim as string then_body = iif(else_pos > 0, _
-'                trim(mid(trimmed, then_pos + 6, else_pos - (then_pos + 6))), _
-'                trim(mid(trimmed, then_pos + 6)))
-'            dim as string else_body = iif(else_pos > 0, trim(mid(trimmed, else_pos + 6)), "")
-'
-'            gosub_counter += 1
-'            dim as string skip_lbl = "L_SKIP_" + trim(str(gosub_counter))
-'            if len(else_body) > 0 then
-'                gosub_counter += 1
-'                dim as string end_lbl = "L_SKIP_" + trim(str(gosub_counter))
-'                trimmed = "IF NOT (" + cond_expr + ") THEN goto " + skip_lbl + !"\n" + _
-'                          then_body + !"\ngoto " + end_lbl + !"\n" + _
-'                          skip_lbl + !":\n" + else_body + !"\n" + end_lbl + ":"
-'            else
-'                trimmed = "IF NOT (" + cond_expr + ") THEN goto " + skip_lbl + !"\n" + _
-'                          then_body + !"\n" + skip_lbl + ":"
-'            end if
-'        end if
-'    end if
-
-        if then_pos > 0 then
-            static as integer skip_counter = 0
-            dim as string cond_expr = trim(mid(trimmed, 4, then_pos - 4))
-            dim as string then_body = iif(else_pos > 0, _
-                trim(mid(trimmed, then_pos + 6, else_pos - (then_pos + 6))), _
-                trim(mid(trimmed, then_pos + 6)))
-            dim as string else_body = iif(else_pos > 0, trim(mid(trimmed, else_pos + 6)), "")
-
-            skip_counter += 1
-            dim as string skip_lbl = "L_SKIP_" + trim(str(skip_counter))
-            if len(else_body) > 0 then
-                skip_counter += 1
-                dim as string end_lbl = "L_SKIP_" + trim(str(skip_counter))
-                trimmed = "IF NOT (" + cond_expr + ") THEN goto " + skip_lbl + !"\n" + _
-                          then_body + !"\ngoto " + end_lbl + !"\n" + _
-                          skip_lbl + !":\n" + else_body + !"\n" + end_lbl + ":"
-            else
-                trimmed = "IF NOT (" + cond_expr + ") THEN goto " + skip_lbl + !"\n" + _
-                          then_body + !"\n" + skip_lbl + ":"
-            end if
-        end if
-	end if
-
-    ' 3. GOTO <linenum|label> -> goto L_<linenum> or goto <label>
-    in_quotes = false
-    pos_idx = 1
-    do while pos_idx <= len(trimmed)
-        dim as string ch = mid(trimmed, pos_idx, 1)
-        if ch = chr(34) then
-            in_quotes = not in_quotes
-        elseif (not in_quotes) andalso ucase(mid(trimmed, pos_idx, 5)) = "GOTO " then
-            before_kw = left(trimmed, pos_idx - 1)
-            tok_end = pos_idx + 5
-            do while tok_end <= len(trimmed) andalso mid(trimmed, tok_end, 1) = " "
-                tok_end += 1
-            loop
-            dim as integer tok_start = tok_end
-            do while tok_end <= len(trimmed) andalso is_ident_char(mid(trimmed, tok_end, 1))
-                tok_end += 1
-            loop
-            target_lbl = mid(trimmed, tok_start, tok_end - tok_start)
-            after_kw = mid(trimmed, tok_end)
-
-            if len(target_lbl) > 0 then
-                dim as string fb_target = iif(val(target_lbl) > 0, "L_" + trim(str(val(target_lbl))), target_lbl)
-                trimmed = before_kw + "goto " + fb_target + after_kw
-                pos_idx = len(before_kw) + 5 + len(fb_target)
-                continue do
-            end if
-
-        end if
-        pos_idx += 1
-    loop
-
-    ' 4. THEN <linenum> and ELSE <linenum> -> THEN goto L_<linenum> / ELSE goto L_<linenum>
+    
+    ' 2. THEN <linenum> and ELSE <linenum> -> THEN goto L_<linenum> / ELSE goto L_<linenum>
     dim as string kws(1) = {"THEN", "ELSE"}
     dim as integer k_idx
     for k_idx = 0 to 1
@@ -917,6 +967,7 @@ function filter_jumps(byval code_line as string) as string
 
                     if len(target_lbl) > 0 then
                         dim as string norm_lbl = trim(str(val(target_lbl)))
+                        add_ref_line(norm_lbl)
                         trimmed = before_kw + " goto L_" + norm_lbl + after_kw
                         pos_idx = len(before_kw) + 8 + len(norm_lbl)
                         continue do
@@ -926,6 +977,118 @@ function filter_jumps(byval code_line as string) as string
             pos_idx += 1
         loop
     next k_idx
+
+    ' 3. GOSUB <linenum|label> (both standalone and after THEN/ELSE)
+    dim as boolean had_gosub = false
+    in_quotes = false
+    pos_idx = 1
+    do while pos_idx <= len(trimmed)
+        dim as string ch = mid(trimmed, pos_idx, 1)
+        if ch = chr(34) then
+            in_quotes = not in_quotes
+        elseif (not in_quotes) andalso ucase(mid(trimmed, pos_idx, 6)) = "GOSUB " then
+            before_kw = left(trimmed, pos_idx - 1)
+            tok_end = pos_idx + 6
+            do while tok_end <= len(trimmed) andalso mid(trimmed, tok_end, 1) = " "
+                tok_end += 1
+            loop
+            dim as integer tok_start = tok_end
+            do while tok_end <= len(trimmed) andalso is_ident_char(mid(trimmed, tok_end, 1))
+                tok_end += 1
+            loop
+            target_lbl = mid(trimmed, tok_start, tok_end - tok_start)
+            after_kw = mid(trimmed, tok_end)
+
+            if len(target_lbl) > 0 then
+                dim as string fb_target = iif(val(target_lbl) > 0, "L_" + target_lbl, target_lbl)
+                add_ref_line(target_lbl)
+                gosub_counter += 1
+                call_id = gosub_counter
+                dim as string call_code = "gosub_sp += 1 : gosub_stack(gosub_sp) = " + trim(str(call_id)) + _
+                                          " : goto " + fb_target + !" :\nL_RET_" + trim(str(call_id)) + ":"
+                trimmed = before_kw + call_code + after_kw
+                pos_idx = len(before_kw) + len(call_code) + 1
+                had_gosub = true
+                continue do
+            end if
+        end if
+        pos_idx += 1
+    loop
+
+    ' If a single-line IF expanded a GOSUB onto new lines, flatten it recursively with conditional GOTO
+    if had_gosub andalso ucase(left(trimmed, 3)) = "IF " then
+        dim as integer then_pos = 0, else_pos = 0
+        in_quotes = false
+        pos_idx = 4
+        do while pos_idx <= len(trimmed)
+            dim as string ch = mid(trimmed, pos_idx, 1)
+            if ch = chr(34) then
+                in_quotes = not in_quotes
+            elseif not in_quotes then
+                if then_pos = 0 andalso ucase(mid(trimmed, pos_idx, 6)) = " THEN " then
+                    then_pos = pos_idx
+                elseif then_pos > 0 andalso else_pos = 0 andalso _
+		       (ucase(mid(trimmed, pos_idx, 6)) = " ELSE " orelse ucase(mid(trimmed, pos_idx, 6)) = !"\nELSE ") then
+	        else_pos = pos_idx
+                    exit do
+                end if
+            end if
+            pos_idx += 1
+        loop
+
+        if then_pos > 0 then
+            static as integer skip_counter = 0
+            dim as string cond_expr = trim(mid(trimmed, 4, then_pos - 4))
+            dim as string then_body = iif(else_pos > 0, _
+                filter_jumps(trim(mid(trimmed, then_pos + 6, else_pos - (then_pos + 6)))), _
+                filter_jumps(trim(mid(trimmed, then_pos + 6))))
+            dim as string else_body = iif(else_pos > 0, filter_jumps(trim(mid(trimmed, else_pos + 6))), "")
+
+            skip_counter += 1
+            dim as string skip_lbl = "L_SKIP_" + trim(str(skip_counter))
+            if len(else_body) > 0 then
+                skip_counter += 1
+                dim as string end_lbl = "L_SKIP_" + trim(str(skip_counter))
+                trimmed = "IF NOT (" + cond_expr + ") THEN goto " + skip_lbl + !"\n" + _
+                          then_body + !"\ngoto " + end_lbl + !"\n" + _
+                          skip_lbl + !":\n" + else_body + !"\n" + end_lbl + ":"
+            else
+                trimmed = "IF NOT (" + cond_expr + ") THEN goto " + skip_lbl + !"\n" + _
+                          then_body + !"\n" + skip_lbl + ":"
+            end if
+        end if
+    end if
+    
+    ' 4. GOTO <linenum|label> -> goto L_<linenum> or goto <label>
+    in_quotes = false
+    pos_idx = 1
+    do while pos_idx <= len(trimmed)
+        dim as string ch = mid(trimmed, pos_idx, 1)
+        if ch = chr(34) then
+            in_quotes = not in_quotes
+        elseif (not in_quotes) andalso ucase(mid(trimmed, pos_idx, 5)) = "GOTO " then
+            before_kw = left(trimmed, pos_idx - 1)
+            tok_end = pos_idx + 5
+            do while tok_end <= len(trimmed) andalso mid(trimmed, tok_end, 1) = " "
+                tok_end += 1
+            loop
+            dim as integer tok_start = tok_end
+            do while tok_end <= len(trimmed) andalso is_ident_char(mid(trimmed, tok_end, 1))
+                tok_end += 1
+            loop
+            target_lbl = mid(trimmed, tok_start, tok_end - tok_start)
+            after_kw = mid(trimmed, tok_end)
+
+            if len(target_lbl) > 0 then
+                dim as string fb_target = iif(val(target_lbl) > 0, "L_" + trim(str(val(target_lbl))), target_lbl)
+                add_ref_line(target_lbl)
+                trimmed = before_kw + "goto " + fb_target + after_kw
+                pos_idx = len(before_kw) + 5 + len(fb_target)
+                continue do
+            end if
+        end if
+        pos_idx += 1
+    loop
 
     ' 5. RESTORE [linenum|label] -> Restore L_DATA_<linenum> or Restore <label>
     in_quotes = false
@@ -954,12 +1117,17 @@ function filter_jumps(byval code_line as string) as string
                     dim as string fb_target = iif(val(target_lbl) > 0, "L_DATA_" + target_lbl, target_lbl)
                     dim as integer restored_idx = 0
                     dim as integer target_num = val(target_lbl)
-                    for d_i as integer = 1 to data_line_count
-                        if data_line_nums(d_i) >= target_num then
-                            restored_idx = data_line_offsets(d_i)
-                            exit for
-                        end if
-                    next d_i
+                    
+                    if target_num > 0 then
+                        for d_i as integer = 1 to data_line_count
+                            if data_line_nums(d_i) >= target_num then
+                                restored_idx = data_line_offsets(d_i)
+                                fb_target = "L_DATA_" + trim(str(data_line_nums(d_i)))
+                                exit for
+                            end if
+                        next d_i
+                    end if
+
                     dim as string rep_rest = "Restore " + fb_target + " : xb_data_cursor = " + trim(str(restored_idx))
                     trimmed = before_kw + rep_rest + after_kw
                     pos_idx = len(before_kw) + len(rep_rest) + 1
@@ -1027,7 +1195,6 @@ function is_builtin_str(byval ident_name as string) as boolean
     return instr(builtins, "|" + ucase(ident_name) + "|") > 0
 end function
 
-
 function filter_variables (byval my_text as string) as string
     dim as integer pos_idx, start_pos, i
     dim as string my_filtered_text, ident_name, ch, decl_stmt, next_ch, prefixed_name
@@ -1057,7 +1224,11 @@ function filter_variables (byval my_text as string) as string
             ident_name = mid(my_filtered_text, start_pos + 1, pos_idx - start_pos - 1)
             
             if len(ident_name) > 0 then
-                next_ch = mid(my_filtered_text, pos_idx + 1, 1)
+                dim as integer look_p = pos_idx + 1
+                do while look_p <= len(my_filtered_text) andalso mid(my_filtered_text, look_p, 1) = " "
+                    look_p += 1
+                loop
+                next_ch = mid(my_filtered_text, look_p, 1)
                 is_array = (next_ch = "(")
                 
                 dim as string zero_arg_builtins = "|INKEY|DATE|TIME|VERSION|ENVIRON|COMMAND|DIR|"
@@ -1071,7 +1242,7 @@ function filter_variables (byval my_text as string) as string
                     continue do
                    
                 elseif not treat_as_builtin then
-                    ' Prefix user string variables with xb_string_ in BOTH the code and DIM list    ' Prefix user string variables with xb_string_ in BOTH the code and DIM list
+                    ' Prefix user string variables with xb_string_ in BOTH the code and DIM list
                     prefixed_name = "xb_string_" + ident_name
                     my_filtered_text = left(my_filtered_text, start_pos) + prefixed_name + mid(my_filtered_text, pos_idx + 1)
                     pos_idx = start_pos + len(prefixed_name) + 1
@@ -1106,7 +1277,11 @@ function filter_variables (byval my_text as string) as string
             
             ident_name = mid(my_filtered_text, start_pos + 1, pos_idx - start_pos - 1)
             if len(ident_name) > 0 then
-                next_ch = mid(my_filtered_text, pos_idx + 1, 1)
+                dim as integer look_p2 = pos_idx + 1
+                do while look_p2 <= len(my_filtered_text) andalso mid(my_filtered_text, look_p2, 1) = " "
+                    look_p2 += 1
+                loop
+                next_ch = mid(my_filtered_text, look_p2, 1)
                 is_array = (next_ch = "(")
                 prefixed_name = "xb_int_" + ident_name
                 my_filtered_text = left(my_filtered_text, start_pos) + prefixed_name + mid(my_filtered_text, pos_idx + 1)
@@ -1136,7 +1311,6 @@ function filter_variables (byval my_text as string) as string
     
     return my_filtered_text
 end function
-
 
 ' Helper: Maps a TI Extended BASIC / ABASIC CALL name to its runtime Sub name
 function map_xb_call_name(byval raw_name as string, byval is_sprite_color as boolean) as string
@@ -1218,11 +1392,10 @@ function map_xb_call_name(byval raw_name as string, byval is_sprite_color as boo
 		case "PEEK"      : return "XB_CallPeek"
 
 		case else
-			' Fallback for any custom/user SUB (e.g., CALL TALK(...) -> TALK(...))
+			if is_user_sub(raw_name) then return "xb_sub_" + raw_name
 			return raw_name
 	end select
 end function
-
 
 ' Rewrites all CALL statements on a line (start-of-line or after THEN/ELSE)
 function filter_xb_calls(byval code_line as string) as string
@@ -1280,6 +1453,14 @@ function filter_xb_calls(byval code_line as string) as string
 
                     inside_args = trim(mid(code_line, open_paren + 1, close_paren - open_paren - 1))
 
+                    ' Skip TI-99/4A assembly-only CALL LOAD(...) and CALL LINK(...)
+                    if ucase(call_name) = "LOAD" orelse ucase(call_name) = "LINK" then
+                        full_call = "' " + call_name + "(" + inside_args + ")"
+                        code_line = left(code_line, call_start - 1) + full_call + mid(code_line, close_paren + 1)
+                        pos_idx = call_start + len(full_call)
+                        continue do
+                    end if
+
                     ' Detect CALL COLOR(#2, COL) vs CALL COLOR(0, 2, 8)
                     is_spr_color = (ucase(call_name) = "COLOR" andalso left(inside_args, 1) = "#")
 
@@ -1287,9 +1468,31 @@ function filter_xb_calls(byval code_line as string) as string
                     if ucase(call_name) = "DELSPRITE" andalso ucase(inside_args) = "ALL" then
                         inside_args = "-1"
                     else
-                        if ucase(call_name) = "COINC" andalso ucase(left(inside_args, 4)) = "ALL," then
-                            inside_args = "-1," + mid(inside_args, 5)
+                        if ucase(call_name) = "COINC" then
+                            dim as integer c_pos = instr(inside_args, ",")
+                            if c_pos > 0 andalso ucase(trim(left(inside_args, c_pos - 1))) = "ALL" then
+                                inside_args = "-1," + mid(inside_args, c_pos + 1)
+                            end if
                         end if
+
+                        ' Strip stray VALIDATE keyword inside CALL args (e.g. detokenizer artifact for #)
+                        dim as integer v_pos = 1
+                        dim as boolean v_q = false
+                        do while v_pos <= len(inside_args)
+                            dim as string vc = mid(inside_args, v_pos, 1)
+                            if vc = chr(34) then
+                                v_q = not v_q
+                            elseif (not v_q) andalso ucase(mid(inside_args, v_pos, 8)) = "VALIDATE" then
+                                dim as string prev_v = iif(v_pos > 1, mid(inside_args, v_pos - 1, 1), " ")
+                                dim as string next_v = iif(v_pos + 8 <= len(inside_args), mid(inside_args, v_pos + 8, 1), " ")
+                                if (not is_ident_char(prev_v)) andalso (not is_ident_char(next_v)) then
+                                    inside_args = trim(left(inside_args, v_pos - 1) + mid(inside_args, v_pos + 8))
+                                    continue do
+                                end if
+                            end if
+                            v_pos += 1
+                        loop
+
                         ' Strip # from sprite numbers outside quotes (#16 -> 16)
                         dim as integer k = 1
                         dim as boolean q2 = false
@@ -1307,15 +1510,104 @@ function filter_xb_calls(byval code_line as string) as string
                     end if
 
                     mapped_name = map_xb_call_name(call_name, is_spr_color)
-                    full_call = mapped_name + "(" + inside_args + ")"
+                    if ucase(call_name) = "COLOR" andalso (not is_spr_color) then
+                        dim as string c_args(30)
+                        dim as integer c_cnt = 0, c_d = 0
+                        dim as string c_cur = ""
+                        for ci as integer = 1 to len(inside_args) + 1
+                            dim as string cc = iif(ci <= len(inside_args), mid(inside_args, ci, 1), ",")
+                            if cc = "(" then c_d += 1
+                            if cc = ")" then c_d -= 1
+                            if cc = "," andalso c_d = 0 then
+                                c_cnt += 1 : c_args(c_cnt) = trim(c_cur) : c_cur = ""
+                            else
+                                c_cur += cc
+                            end if
+                        next ci
+                        if c_cnt >= 6 andalso (c_cnt mod 3) = 0 then
+                            full_call = ""
+                            for ci as integer = 1 to c_cnt step 3
+                                if len(full_call) > 0 then full_call += " : "
+                                full_call += "XB_CallColor(CInt(" + c_args(ci) + "), CUByte(" + c_args(ci + 1) + "), CUByte(" + c_args(ci + 2) + "))"
+                            next ci
+                        elseif c_cnt = 4 then
+                            full_call = "XB_CallColor(CInt(" + c_args(1) + "), CUByte(" + c_args(2) + "), 1) : " + _
+                                        "XB_CallColor(CInt(" + c_args(3) + "), CUByte(" + c_args(4) + "), 1)"
+                        elseif c_cnt = 2 then
+                            full_call = "XB_CallColor(CInt(" + c_args(1) + "), CUByte(" + c_args(2) + "), 1)"
+                        elseif c_cnt = 3 then
+                            full_call = "XB_CallColor(CInt(" + c_args(1) + "), CUByte(" + c_args(2) + "), CUByte(" + c_args(3) + "))"
+                        else
+                            full_call = mapped_name + "(" + inside_args + ")"
+                        end if
+                    elseif ucase(call_name) = "SPRITE" then
+                        dim as string s_args(40)
+                        dim as integer s_cnt = 0, s_d = 0
+                        dim as string s_cur = ""
+                        for si as integer = 1 to len(inside_args) + 1
+                            dim as string sc = iif(si <= len(inside_args), mid(inside_args, si, 1), ",")
+                            if sc = "(" then s_d += 1
+                            if sc = ")" then s_d -= 1
+                            if sc = "," andalso s_d = 0 then
+                                s_cnt += 1 : s_args(s_cnt) = trim(s_cur) : s_cur = ""
+                            else
+                                s_cur += sc
+                            end if
+                        next si
+                        if s_cnt = 5 then
+                            full_call = "XB_CallSprite(CInt(" + s_args(1) + "), CUByte(" + s_args(2) + "), CUByte(" + s_args(3) + "), CSng(" + s_args(4) + "), CSng(" + s_args(5) + "), 0, 0)"
+                        elseif s_cnt = 7 then
+                            full_call = "XB_CallSprite(CInt(" + s_args(1) + "), CUByte(" + s_args(2) + "), CUByte(" + s_args(3) + "), CSng(" + s_args(4) + "), CSng(" + s_args(5) + "), CSng(" + s_args(6) + "), CSng(" + s_args(7) + "))"
+                        else
+                            full_call = mapped_name + "(" + inside_args + ")"
+                        end if
+
+                    elseif ucase(call_name) = "PATTERN" then
+                        dim as string p_args(20)
+                        dim as integer p_cnt = 0, p_d = 0
+                        dim as string p_cur = ""
+                        for pi as integer = 1 to len(inside_args) + 1
+                            dim as string pc = iif(pi <= len(inside_args), mid(inside_args, pi, 1), ",")
+                            if pc = "(" then p_d += 1
+                            if pc = ")" then p_d -= 1
+                            if pc = "," andalso p_d = 0 then
+                                p_cnt += 1 : p_args(p_cnt) = trim(p_cur) : p_cur = ""
+                            else
+                                p_cur += pc
+                            end if
+                        next pi
+                        if p_cnt >= 2 andalso (p_cnt mod 2) = 0 then
+                            full_call = ""
+                            for pi as integer = 1 to p_cnt step 2
+                                if len(full_call) > 0 then full_call += " : "
+                                full_call += "XB_CallPattern(CInt(" + p_args(pi) + "), CUByte(" + p_args(pi + 1) + "))"
+                            next pi
+                        else
+                            full_call = mapped_name + "(" + inside_args + ")"
+                        end if
+                    elseif is_spr_color or ucase(call_name) = "SPRITECOLOR" then
+                        dim as integer sc_c = instr(inside_args, ",")
+                        if sc_c > 0 then
+                            full_call = "XB_CallSpriteColor(CInt(" + trim(left(inside_args, sc_c - 1)) + "), CUByte(" + trim(mid(inside_args, sc_c + 1)) + "))"
+                        else
+                            full_call = mapped_name + "(" + inside_args + ")"
+                        end if
+                    else
+                        full_call = mapped_name + "(" + inside_args + ")"
+                    end if
 
                     code_line = left(code_line, call_start - 1) + full_call + mid(code_line, close_paren + 1)
                     pos_idx = call_start + len(full_call)
                     continue do
                 else
-                    ' No parentheses (e.g., CALL CLEAR -> XB_CallClear())
-                    mapped_name = map_xb_call_name(call_name, false)
-                    full_call = mapped_name + "()"
+                    ' Zero-argument CALLs in TI XB (e.g. CALL LOAD::CALL LINK::CALL LOCATE) are !@P- prescan declarations
+                    if ucase(call_name) = "CLEAR" then
+                        full_call = "XB_CallClear()"
+                    elseif is_user_sub(call_name) then
+                        full_call = call_name + "()"
+                    else
+                        full_call = "' prescan CALL " + call_name
+                    end if
                     code_line = left(code_line, call_start - 1) + full_call + mid(code_line, name_end)
                     pos_idx = call_start + len(full_call)
                     continue do
@@ -1346,25 +1638,25 @@ function is_keyword_or_func(byval ident_name as string) as boolean
     dim as string u = ucase(ident_name)
     ' Skip anything already prefixed by our transpiler (xb_string_*, XB_Call*, xb_err)
 
-	if left(u, 3) = "XB_" andalso left(u, 7) <> "XB_NUM_" then return true
-    if left(u, 2) = "FN" andalso len(u) >= 3 then return true
+	if left(u, 3) = "XB_" andalso left(u, 7) <> "XB_NUM_" andalso left(u, 6) <> "XB_TI_" then return true
+ 	if left(u, 2) = "FN" andalso len(u) >= 3 then return true
 
         dim as string kw = "|ABS|ACCEPT|ACOS|ALL|AND|AS|ASC|ASIN|AT|ATN|BEEP|BIN|BYREF|BYVAL|" + _
                        "CALL|CASE|CBYTE|CDBL|CHR|CINT|CLNG|CLNGINT|CLOSE|CLS|COLOR|" + _
                        "COMMAND|CON|CONST|COS|CSNG|CSRLIN|CUBYTE|CUINT|CULNG|CULNGINT|" + _
                        "CUSHORT|DATA|DATE|DEC|DECLARE|DEF|DELETE|DIGIT|DIM|DISPLAY|DO|DOUBLE|ELSE|" + _
-                       "ELSEIF|END|ENVIRON|EOF|EQV|ERASE|ERR|ERROR|EXIT|EXP|FALSE|FIX|" + _
-                       "FOR|GOTO|GOSUB|IF|" + _
+                       "ELSEIF|END|ENVIRON|EOF|EQV|ERASE|ERR|ERROR|ESP|EXIT|EXP|FALSE|FIX|" + _
+                       "BREAK|ESC|FOR|FORK|GOTO|GOSUB|IF|" + _
                        "INLINE|INPUT|INSTR|INSTRI|INSTRREV|INT|IS|LBOUND|LCASE|" + _
                        "LCLIP|LEFT|LEN|LET|LINE|LJUST|LOC|LOCATE|LOF|LOG|LOOP|LSET|" + _
                        "LTRIM|MAT|MAX|MID|MIN|MKB|MKD|MKI|MKL|MKQ|MKS|MOD|NEXT|NOT|NULL|" + _
                        "NUMERIC|OCT|OCTO|ON|OPEN|OR|OUT|OUTPUT|PEEK|PI|POKE|POS|PRESERVE|" + _
                        "PRINT|RANDOMIZE|RCLIP|READ|REDIM|REM|RESTORE|RETURN|RIGHT|RINSTR|RINSTRI|" + _
-                       "RJUST|RND|ROTL|ROTR|RSET|RTRIM|RUN|SBYTE|SEEK|SEG|SELECT|SGN|" + _
+                       "RJUST|RND|ROTL|ROTR|RSET|RSP|RTRIM|RUN|SBYTE|SEEK|SEG|SELECT|SGN|" + _
                        "SHARED|SHELL|SHL|SHR|SIN|SINGLE|SIZE|SLEEP|SLONG|SPACE|SPC|" + _
                        "SQR|SSHORT|STATIC|STEP|STOP|STR|STRING|STUFF|SUB|SUBEND|SUBEXIT|" + _
                        "SWAP|TAB|TALK|TAN|THEN|TIME|TIMER|TO|TRIM|TRN|TRUE|UALPHA|UBOUND|" + _
-                       "UBYTE|UCASE|UINTEGER|ULONG|UNTIL|USHORT|VAL|VALIDATE|VERSION|" + _
+                       "UBYTE|UCASE|UINTEGER|ULONG|UNTIL|USHORT|USING|VAL|VALIDATE|VERSION|" + _
                        "WEND|WHILE|WRITE|XLONG|XOR|ZER|"
 
     return instr(kw, "|" + u + "|") > 0
@@ -1403,8 +1695,9 @@ sub collect_double_variables(byval code_line as string)
             loop
 
             ident_name = mid(code_line, start_pos, pos_idx - start_pos)
-            if lcase(ident_name) = "_mi" orelse lcase(ident_name) = "_mj" then continue do
-            if is_user_sub(ident_name) then continue do
+            if lcase(ident_name) = "_mi" orelse lcase(ident_name) = "_mj" orelse _
+               lcase(ident_name) = "xbcursorrow" orelse lcase(ident_name) = "xbcursorcol" then continue do
+            
             if ucase(left(trimmed, 5)) = "OPEN " orelse ucase(left(trimmed, 6)) = "RESET " orelse ucase(left(trimmed, 6)) = "ERASE " then continue do
             
             next_ch = mid(ltrim(mid(code_line, pos_idx)), 1, 1)
@@ -1443,11 +1736,12 @@ function filter_display_accept(byval code_line as string) as string
         pos_idx += 1
     loop
 
-    ' 2. Rewrite ALL DISPLAY AT(r,c) [SIZE(n)]: expr1; expr2 -> XB_DisplayAt(r, c, expr, n)
-    dim as integer d_pos = instr(ucase(res), "DISPLAY AT(")
+    ' 2. Rewrite ALL DISPLAY AT(r,c) [ERASE ALL] [BEEP] [SIZE(n)]: [USING fmt:] expr1; expr2 -> XB_DisplayAt(r, c, expr, n)
+    dim as integer open_p = 0
+    dim as integer d_pos = find_kw_paren(res, "DISPLAY AT", open_p)
     do while d_pos > 0
         dim as string prefix = left(res, d_pos - 1)
-        dim as string rest = mid(res, d_pos + 11)
+        dim as string rest = mid(res, open_p + 1)
         dim as string coords = ""
 
         ' Find matching ')' for AT(...) accounting for nested parens like LEN(x)/2
@@ -1463,29 +1757,62 @@ function filter_display_accept(byval code_line as string) as string
         rest = ltrim(mid(rest, p_close + 1))
 
         dim as string sz_arg = "0"
-        if ucase(left(rest, 5)) = "SIZE(" then
-            depth = 1 : dim as integer s_close = 6
-            do while s_close <= len(rest) andalso depth > 0
-                if mid(rest, s_close, 1) = "(" then depth += 1
-                if mid(rest, s_close, 1) = ")" then depth -= 1
-                if depth > 0 then s_close += 1
-            loop
-            sz_arg = mid(rest, 6, s_close - 6)
-            rest = ltrim(mid(rest, s_close + 1))
+        dim as integer opt_p = 1, opt_depth = 0, colon_p = 0
+        dim as boolean opt_q = false
+        do while opt_p <= len(rest)
+            dim as string oc = mid(rest, opt_p, 1)
+            if oc = chr(34) then
+                opt_q = not opt_q
+            elseif not opt_q then
+                if oc = "(" then opt_depth += 1
+                if oc = ")" then opt_depth -= 1
+                if oc = ":" andalso opt_depth = 0 then
+                    colon_p = opt_p
+                    exit do
+                end if
+            end if
+            opt_p += 1
+        loop
+
+        if colon_p > 0 then
+            dim as string opts = ucase(trim(left(rest, colon_p - 1)))
+            dim as integer sz_idx = instr(opts, "SIZE")
+            if sz_idx > 0 then
+                dim as integer sp1 = instr(sz_idx + 4, opts, "(")
+                dim as integer sp2 = instr(sp1 + 1, opts, ")")
+                if sp1 > 0 andalso sp2 > sp1 then
+                    sz_arg = trim(mid(opts, sp1 + 1, sp2 - sp1 - 1))
+                end if
+            end if
+            rest = mid(rest, colon_p)
         end if
 
-                if left(rest, 1) = ":" then
+        if left(rest, 1) = ":" then
             dim as string body = trim(mid(rest, 2))
+            if ucase(left(body, 6)) = "USING " then
+                dim as integer u_col = instr(7, body, ":")
+                if u_col > 0 then body = trim(mid(body, u_col + 1))
+            end if
+
             dim as string suffix = ""
-            dim as integer scan_i = 1, next_stmt = 0
+            dim as integer scan_i = 1, next_stmt = 0, s_depth = 0
             dim as boolean scan_q = false
-            do while scan_i <= len(body) - 2
+            do while scan_i <= len(body)
                 dim as string sc = mid(body, scan_i, 1)
                 if sc = chr(34) then
                     scan_q = not scan_q
-                elseif (not scan_q) andalso cbool((mid(body, scan_i, 3) = " : ") orelse (ucase(mid(body, scan_i, 6)) = " ELSE ")) then
-                    next_stmt = scan_i
-                    exit do
+                elseif not scan_q then
+                    if sc = "(" then s_depth += 1
+                    if sc = ")" then s_depth -= 1
+                    if s_depth = 0 then
+                        if sc = ":" then
+                            next_stmt = scan_i
+                            exit do
+                        elseif ucase(mid(body, scan_i, 6)) = " ELSE " then
+                            next_stmt = scan_i
+                            exit do
+                        end if
+                    end if
                 end if
                 scan_i += 1
             loop
@@ -1530,14 +1857,15 @@ function filter_display_accept(byval code_line as string) as string
             res = prefix + "XB_DisplayAt(" + coords + ", " + chr(34) + chr(34) + ")"
         end if
 
-        d_pos = instr(ucase(res), "DISPLAY AT(")
+        d_pos = find_kw_paren(res, "DISPLAY AT", open_p)
     loop
 
     ' 3. Rewrite ACCEPT AT(r,c) [VALIDATE(...)] [SIZE(n)]: var -> XB_AcceptAt(r, c, var, val, sz)
-    dim as integer a_pos = instr(ucase(res), "ACCEPT AT(")
+        ' 3. Rewrite ACCEPT AT(r,c) [VALIDATE(...)] [SIZE(n)]: var -> XB_AcceptAt(r, c, var, val, sz)
+    dim as integer a_pos = find_kw_paren(res, "ACCEPT AT", open_p)
     if a_pos > 0 then
         dim as string prefix = left(res, a_pos - 1)
-        dim as string rest = mid(res, a_pos + 10)
+        dim as string rest = mid(res, open_p + 1)
         dim as integer p_close = instr(rest, ")")
         dim as string coords = left(rest, p_close - 1)
         rest = ltrim(mid(rest, p_close + 1))
@@ -1553,20 +1881,22 @@ function filter_display_accept(byval code_line as string) as string
                 rest = ltrim(mid(rest, 5))
             elseif ucase(left(rest, 5)) = "ERASE" then
                 rest = ltrim(mid(rest, 6))
-            elseif ucase(left(rest, 9)) = "VALIDATE(" then
-                dim as integer v_close = instr(rest, ")")
-                dim as string v_inner = ucase(trim(mid(rest, 10, v_close - 10)))
+            elseif ucase(left(rest, 8)) = "VALIDATE" andalso left(ltrim(mid(rest, 9)), 1) = "(" then
+                dim as integer v_open = instr(rest, "(")
+                dim as integer v_close = instr(v_open + 1, rest, ")")
+                dim as string v_inner = ucase(trim(mid(rest, v_open + 1, v_close - v_open - 1)))
                 if left(v_inner, 1) = chr(34) then
-                    val_arg = trim(mid(rest, 10, v_close - 10))
+                    val_arg = trim(mid(rest, v_open + 1, v_close - v_open - 1))
                 elseif v_inner = "DIGIT" orelse v_inner = "NUMERIC" then
                     val_arg = chr(34) + "0123456789" + chr(34)
                 else
                     val_arg = chr(34) + "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789=/,. " + chr(34)
                 end if
                 rest = ltrim(mid(rest, v_close + 1))
-            elseif ucase(left(rest, 5)) = "SIZE(" then
-                dim as integer s_close = instr(rest, ")")
-                sz_arg = mid(rest, 6, s_close - 6)
+            elseif ucase(left(rest, 4)) = "SIZE" andalso left(ltrim(mid(rest, 5)), 1) = "(" then
+                dim as integer s_open = instr(rest, "(")
+                dim as integer s_close = instr(s_open + 1, rest, ")")
+                sz_arg = trim(mid(rest, s_open + 1, s_close - s_open - 1))
                 rest = ltrim(mid(rest, s_close + 1))
             else
                 exit do
@@ -1577,8 +1907,8 @@ function filter_display_accept(byval code_line as string) as string
             dim as string target_var = trim(mid(rest, 2))
             res = prefix + beep_prefix + "XB_AcceptAt(" + coords + ", " + target_var + ", " + val_arg + ", " + sz_arg + ")"
         end if
-
     end if
+
 
     return res
 end function
@@ -1750,7 +2080,8 @@ function filter_reserved_num_vars(byval code_line as string) as string
    dim as string reserved = "|LEFT|RIGHT|MID|STR|CHR|LEN|VAL|INT|ABS|SGN|SQR|SIN|COS|TAN|ATN|EXP|LOG|" + _
                          "DIR|CURDIR|FREEFILE|TIMER|SCREEN|WIDTH|POINT|CIRCLE|PAINT|DRAW|" + _
                          "BASE|OPTION|TYPE|UNION|ENUM|POINTER|PTR|SCOPE|NAMESPACE|" + _
-                         "AL|AH|AX|BL|BH|BX|CL|CH|CX|DL|DH|DX|SI|DI|SP|BP|CS|DS|ES|FS|GS|SS|IP|ST|"
+                         "AL|AH|AX|BL|BH|BX|CL|CH|CX|DL|DH|DX|SI|DI|SP|BP|CS|DS|ES|FS|GS|SS|IP|ST|" + _
+                         "CO|FB|GE|LINE|LT|ERF|VAR|RSP|ESP|"
                          
     do while pos_idx <= len(res)
         dim as string ch = mid(res, pos_idx, 1)
@@ -1837,15 +2168,29 @@ function filter_file_io(byval code_line as string) as string
         dim as string rest = trim(mid(trim(mid(t, 7)), 2))
         dim as integer cPos = instr(rest, ":")
         if cPos > 0 then
-            dim as string chStr = trim(left(rest, cPos - 1))
+            dim as string chPart = trim(left(rest, cPos - 1))
+            dim as string seekPrefix = ""
+            dim as integer recPos = instr(ucase(chPart), "REC ")
+            if recPos > 0 then
+                dim as integer commaP = instr(chPart, ",")
+                dim as string realCh = trim(left(chPart, commaP - 1))
+                dim as string recExpr = trim(mid(chPart, recPos + 4))
+                seekPrefix = "XB_SeekRec(" + realCh + ", " + recExpr + ") : "
+                chPart = realCh
+            end if
             dim as string body = trim(mid(rest, cPos + 1))
             dim as boolean semi = (right(body, 1) = ";")
             if semi then body = trim(left(body, len(body) - 1))
-            if len(body) = 0 then return "XB_PrintFile(" + chStr + ", """", True)"
-			Return "XB_PrintFile(" + chStr + ", " + BuildPrintExpr(body) + ", " + IIf(semi, "False", "True") + ")"
-         end if
+            if len(body) = 0 then return seekPrefix + "XB_PrintFile(" + chPart + ", """", True)"
+            return seekPrefix + "XB_PrintFile(" + chPart + ", " + BuildPrintExpr(body) + ", " + iif(semi, "False", "True") + ")"
+        else
+            if instr(ucase(rest),"REC ")>0 then
+ dim as integer cp=instr(rest,","),rp=instr(ucase(rest),"REC ")
+ return "XB_SeekRec("+trim(left(rest,cp-1))+", "+trim(mid(rest,rp+4))+") : XB_PrintFile("+trim(left(rest,cp-1))+", """", True)"
+ end if
+ return "XB_PrintFile(" + rest + ", """", True)"
+        end if
     end if
-
 
     if (left(u, 7) = "LINPUT " orelse left(u, 11) = "LINE INPUT ") then
         dim as integer kwOff = iif(left(u, 11) = "LINE INPUT ", 12, 8)
@@ -1855,20 +2200,44 @@ function filter_file_io(byval code_line as string) as string
             if cPos > 0 then return "XB_LInputFile(" + trim(left(rest, cPos - 1)) + ", " + trim(mid(rest, cPos + 1)) + ")"
         end if
     end if
-    if false andalso left(u, 7) = "LINPUT " andalso left(trim(mid(t, 8)), 1) = "#" then
-        dim as string rest = trim(mid(trim(mid(t, 8)), 2))
-        dim as integer cPos = instr(rest, ":")
-        if cPos > 0 then return "XB_LInputFile(" + trim(left(rest, cPos - 1)) + ", " + trim(mid(rest, cPos + 1)) + ")"
-    end if
 
     if left(u, 6) = "INPUT " andalso left(trim(mid(t, 7)), 1) = "#" then
         dim as string rest = trim(mid(trim(mid(t, 7)), 2))
         dim as integer cPos = instr(rest, ":")
         if cPos > 0 then
-            dim as string chStr = trim(left(rest, cPos - 1))
-            dim as string vName = trim(mid(rest, cPos + 1))
-            if left(vName, 10) = "xb_string_" then return "XB_InputFileStr(" + chStr + ", " + vName + ")"
-            return "XB_InputFileNum(" + chStr + ", " + vName + ")"
+            dim as string chPart = trim(left(rest, cPos - 1))
+            dim as string seekPrefix = ""
+            dim as integer recPos = instr(ucase(chPart), "REC ")
+            if recPos > 0 then
+                dim as integer commaP = instr(chPart, ",")
+                dim as string realCh = trim(left(chPart, commaP - 1))
+                dim as string recExpr = trim(mid(chPart, recPos + 4))
+                seekPrefix = "XB_SeekRec(" + realCh + ", " + recExpr + ") : "
+                chPart = realCh
+            end if
+            dim as string vList = trim(mid(rest, cPos + 1))
+            dim as string out_in = "", cur_v = ""
+            dim as integer d_v = 0
+            for vi as integer = 1 to len(vList) + 1
+                dim as string vc = iif(vi <= len(vList), mid(vList, vi, 1), ",")
+                if vc = "(" then d_v += 1
+                if vc = ")" then d_v -= 1
+                if vc = "," andalso d_v = 0 then
+                    cur_v = trim(cur_v)
+                    if len(cur_v) > 0 then
+                        if len(out_in) > 0 then out_in += " : "
+                        if left(cur_v, 10) = "xb_string_" then
+                            out_in += "XB_InputFileStr(" + chPart + ", " + cur_v + ")"
+                        else
+                            out_in += "XB_InputFileNum(" + chPart + ", " + cur_v + ")"
+                        end if
+                    end if
+                    cur_v = ""
+                else
+                    cur_v += vc
+                end if
+            next vi
+            if len(out_in) > 0 then return seekPrefix + out_in
         end if
     end if
 
@@ -1997,51 +2366,53 @@ function filter_def_fn(byval code_line as string) as string
     return "Function " + sig + ret_type + !"\n    Return " + expr + !"\nEnd Function\n"
 end function
 
-function filter_multi_assign(byval code_line as string) as string
-    dim as string trimmed = trim(code_line)
+function expand_single_multi_assign(byval stmt_in as string) as string
+    dim as string trimmed = trim(stmt_in)
     dim as string u = ucase(trimmed)
-    dim as integer pos_idx = 1, depth = 0, eq_pos = 0
-    dim as boolean in_quotes = false
-
-    ' Skip comments, IF statements, FOR loops, or DIM statements
-    if left(trimmed, 1) = "'" orelse left(u, 4) = "REM " orelse _
-       left(u, 3) = "IF " orelse left(u, 4) = "FOR " orelse left(u, 4) = "DIM " then
-        return code_line
+    if left(trimmed, 1) = "'" orelse left(u, 4) = "REM " orelse left(u, 4) = "DIM " then
+        return stmt_in
     end if
 
-    ' Find the first top-level '=' outside of quotes and parentheses
-    do while pos_idx <= len(trimmed)
-        dim as string ch = mid(trimmed, pos_idx, 1)
+    ' If this chunk has THEN or ELSE, only expand the part after THEN / ELSE
+    dim as integer prefix_end = 0, p = 1
+    dim as boolean q = false
+    do while p <= len(trimmed)
+        if mid(trimmed, p, 1) = chr(34) then
+            q = not q
+        elseif not q then
+            if ucase(mid(trimmed, p, 6)) = " THEN " orelse ucase(mid(trimmed, p, 6)) = " ELSE " then
+                prefix_end = p + 5
+            end if
+        end if
+        p += 1
+    loop
+
+    dim as string prefix = iif(prefix_end > 0, left(trimmed, prefix_end) + " ", "")
+    dim as string body = iif(prefix_end > 0, trim(mid(trimmed, prefix_end + 1)), trimmed)
+    if ucase(left(body, 4)) = "FOR " then return stmt_in
+
+    dim as integer pos_idx = 1, depth = 0, eq_pos = 0
+    dim as boolean in_quotes = false
+    do while pos_idx <= len(body)
+        dim as string ch = mid(body, pos_idx, 1)
         if ch = chr(34) then
             in_quotes = not in_quotes
         elseif not in_quotes then
-            if ch = "(" then
-                depth += 1
-            elseif ch = ")" then
-                depth -= 1
-            elseif ch = "=" andalso depth = 0 then
-                eq_pos = pos_idx
-                exit do
-            end if
+            if ch = "(" then depth += 1
+            if ch = ")" then depth -= 1
+            if ch = "=" andalso depth = 0 then eq_pos = pos_idx : exit do
         end if
         pos_idx += 1
     loop
 
-    ' Not a simple assignment
-    if eq_pos <= 1 then return code_line
+    if eq_pos <= 1 then return stmt_in
+    dim as string lhs = trim(left(body, eq_pos - 1))
+    dim as string rhs = trim(mid(body, eq_pos + 1))
+    if instr(lhs, ",") = 0 then return stmt_in
 
-    dim as string lhs = trim(left(trimmed, eq_pos - 1))
-    dim as string rhs = trim(mid(trimmed, eq_pos + 1))
-
-    ' Only expand if the left-hand side has at least one comma outside parentheses
-    if instr(lhs, ",") = 0 then return code_line
-
-    ' Split lhs by top-level commas (so array elements like A(1,2), B = 0 also work!)
     dim as string vars(20), result_str = ""
     dim as integer var_count = 0, start_idx = 1
-    depth = 0
-    in_quotes = false
-
+    depth = 0 : in_quotes = false
     for pos_idx = 1 to len(lhs)
         dim as string ch = mid(lhs, pos_idx, 1)
         if ch = chr(34) then
@@ -2056,11 +2427,9 @@ function filter_multi_assign(byval code_line as string) as string
             end if
         end if
     next pos_idx
-
     var_count += 1
     vars(var_count) = trim(mid(lhs, start_idx))
 
-    ' Build "VAR1 = rhs : VAR2 = rhs : ..."
     for pos_idx = 1 to var_count
         if len(vars(pos_idx)) > 0 then
             if len(result_str) > 0 then result_str += " : "
@@ -2068,7 +2437,40 @@ function filter_multi_assign(byval code_line as string) as string
         end if
     next pos_idx
 
-    return result_str
+    return prefix + result_str
+end function
+
+function filter_multi_assign(byval code_line as string) as string
+    dim as string trimmed = trim(code_line)
+    if left(trimmed, 1) = "'" orelse ucase(left(trimmed, 4)) = "REM " then
+        return code_line
+    end if
+
+    dim as string out_str = "", part = ""
+    dim as integer depth = 0
+    dim as boolean in_q = false
+
+    for i as integer = 1 to len(trimmed) + 1
+        dim as string ch = iif(i <= len(trimmed), mid(trimmed, i, 1), ":")
+        if ch = chr(34) then
+            in_q = not in_q
+            part += ch
+        elseif not in_q then
+            if ch = "(" then depth += 1
+            if ch = ")" then depth -= 1
+            if ch = ":" andalso depth = 0 then
+                if len(out_str) > 0 then out_str += " : "
+                out_str += expand_single_multi_assign(part)
+                part = ""
+            else
+                part += ch
+            end if
+        else
+            part += ch
+        end if
+    next i
+
+    return iif(len(out_str) > 0, out_str, code_line)
 end function
 
 function strip_inline_bang(byval s as string) as string
@@ -2087,16 +2489,20 @@ function strip_inline_bang(byval s as string) as string
 end function
 
 function replace_tabs(byval s as string) as string
-    dim as string res = s
-    dim as integer i
-    for i = 1 to len(res)
-        if asc(mid(res, i, 1)) = 9 then mid(res, i, 1) = " "
+    dim as string res = ""
+    for i as integer = 1 to len(s)
+        dim as integer c = asc(mid(s, i, 1))
+        if c = 9 then
+            res += " "
+        elseif c >= 32 then
+            res += mid(s, i, 1)
+        end if
     next i
     return res
 end function
 
 Function BuildPrintExpr(ByVal body As String) As String
-    Dim As Integer k = 1
+    Dim As Integer k = 1, p_depth = 0
     Dim As Boolean q = False
     Dim As String expr = "", part = "", q_str = Chr(34) + Chr(34)
 
@@ -2105,7 +2511,13 @@ Function BuildPrintExpr(ByVal body As String) As String
         If ck = Chr(34) Then
             q = Not q
             part += ck
-        ElseIf (Not q) AndAlso cbool(ck = ";" OrElse ck = "," OrElse ck = "&") Then
+        ElseIf (Not q) AndAlso ck = "(" Then
+            p_depth += 1
+            part += ck
+        ElseIf (Not q) AndAlso ck = ")" Then
+            p_depth -= 1
+            part += ck
+        ElseIf (Not q) AndAlso cbool(p_depth = 0) AndAlso cbool(ck = ";" OrElse ck = "," OrElse ck = "&") Then
             ' Keep &H, &O, &B numeric literals intact
             If ck = "&" AndAlso k < Len(body) Then
                 Dim As String nxt = UCase(Mid(body, k + 1, 1))
@@ -2455,9 +2867,15 @@ function filter_single_colon(byval s as string) as string
         return res
     end if
 
-    if instr(u_res, "DISPLAY AT(") > 0 orelse instr(u_res, "ACCEPT AT(") > 0 then
+'    if instr(u_res, "DISPLAY AT(") > 0 orelse instr(u_res, "ACCEPT AT(") > 0 then
+'        return res
+'    end if
+
+    dim as integer dummy_p = 0
+    if find_kw_paren(res, "DISPLAY AT", dummy_p) > 0 orelse find_kw_paren(res, "ACCEPT AT", dummy_p) > 0 then
         return res
     end if
+
 
     dim as integer i = 1, paren_depth = 0
     dim as boolean in_q = false
@@ -2483,7 +2901,7 @@ function filter_single_colon(byval s as string) as string
                 dim as integer hash_p = instrrev(before_c, "#")
                 if hash_p > 0 then
                     dim as string after_hash = trim(mid(before_c, hash_p + 1))
-                    if len(after_hash) > 0 andalso instr(after_hash, ":") = 0 andalso instr(after_hash, " ") = 0 then
+                    if len(after_hash) > 0 andalso instr(after_hash, ":") = 0 andalso (instr(after_hash, " ") = 0 orelse instr(ucase(after_hash), "REC ") > 0) then
                         is_chan_colon = true
                     end if
                 end if
@@ -2812,9 +3230,6 @@ function is_user_sub(byval ident_name as string) as boolean
     return false
 end function
 
-
-
-
 function filter_x3113_intrinsics(byval stmt as string) as string
     dim as string s = stmt
     dim as integer i = 1
@@ -2844,9 +3259,19 @@ function filter_x3113_intrinsics(byval stmt as string) as string
                 end if
             end if
 
-            if ucase(mid(s, i, 4)) = "POS(" andalso (i = 1 orelse not is_ident_char(mid(s, i - 1, 1))) then
-                dim as integer p_start = i + 4
+            if ucase(mid(s, i, 5)) = "BREAK" andalso (i = 1 orelse not is_ident_char(mid(s, i - 1, 1))) andalso (i + 5 > len(s) orelse not is_ident_char(mid(s, i + 5, 1))) then s = left(s, i - 1) + "XB_GetBreak()" + mid(s, i + 5) : i += 13 : continue do
+            if ucase(mid(s, i, 3)) = "ESC" andalso (i = 1 orelse not is_ident_char(mid(s, i - 1, 1))) andalso (i + 3 > len(s) orelse not is_ident_char(mid(s, i + 3, 1))) then s = left(s, i - 1) + "XB_GetEsc()" + mid(s, i + 3) : i += 11 : continue do
+            if ucase(mid(s, i, 4)) = "FORK" andalso (i = 1 orelse not is_ident_char(mid(s, i - 1, 1))) andalso (i + 4 > len(s) orelse not is_ident_char(mid(s, i + 4, 1))) then
+                s = left(s, i - 1) + "XB_Fork()" + mid(s, i + 4)
+                i += 9
+                continue do
+            end if
+
+            dim as integer pos_open = 0
+            if find_kw_paren(mid(s, i), "POS", pos_open) = 1 then
+                dim as integer p_start = i + pos_open
                 dim as integer depth = 1, p_end = p_start, comma_cnt = 0
+                dim as integer c_pos(4)
                 dim as boolean q2 = false
                 do while p_end <= len(s) andalso depth > 0
                     dim as string c2 = mid(s, p_end, 1)
@@ -2855,18 +3280,31 @@ function filter_x3113_intrinsics(byval stmt as string) as string
                     elseif not q2 then
                         if c2 = "(" then depth += 1
                         if c2 = ")" then depth -= 1
-                        if c2 = "," andalso depth = 1 then comma_cnt += 1
+                        if c2 = "," andalso depth = 1 then
+                            comma_cnt += 1
+                            if comma_cnt <= 4 then c_pos(comma_cnt) = p_end
+                        end if
                     end if
                     if depth > 0 then p_end += 1
                 loop
-                if p_end <= len(s) andalso comma_cnt = 1 then
-                    dim as string inner_args = mid(s, p_start, p_end - p_start)
-                    dim as string repl = "InStr(" + inner_args + ")"
+                if p_end <= len(s) andalso (comma_cnt = 1 orelse comma_cnt = 2) then
+                    dim as string repl = ""
+                    if comma_cnt = 1 then
+                        dim as string a1 = trim(mid(s, p_start, c_pos(1) - p_start))
+                        dim as string a2 = trim(mid(s, c_pos(1) + 1, p_end - c_pos(1) - 1))
+                        repl = "InStr(1, " + a1 + ", " + a2 + ")"
+                    else
+                        dim as string a1 = trim(mid(s, p_start, c_pos(1) - p_start))
+                        dim as string a2 = trim(mid(s, c_pos(1) + 1, c_pos(2) - c_pos(1) - 1))
+                        dim as string a3 = trim(mid(s, c_pos(2) + 1, p_end - c_pos(2) - 1))
+                        repl = "InStr(" + a3 + ", " + a1 + ", " + a2 + ")"
+                    end if
                     s = left(s, i - 1) + repl + mid(s, p_end + 1)
                     i += len(repl)
                     continue do
                 end if
             end if
+
 
             if lcase(mid(s, i, 10)) = "xb_string_" andalso (i = 1 orelse not is_ident_char(mid(s, i - 1, 1))) then
                 dim as integer id_end = i + 10
@@ -2941,3 +3379,166 @@ function filter_x3113_intrinsics(byval stmt as string) as string
 
     return s
 end function
+
+function find_kw_paren(byval s as string, byval kw as string, byref open_p as integer) as integer
+    dim as string u = ucase(s), ukw = ucase(kw)
+    dim as integer p = instr(u, ukw)
+    do while p > 0
+        dim as integer prev_ok = (p = 1) orelse (not is_ident_char(mid(s, p - 1, 1)))
+        if prev_ok then
+            dim as integer scan = p + len(ukw)
+            do while scan <= len(s) andalso mid(s, scan, 1) = " "
+                scan += 1
+            loop
+            if scan <= len(s) andalso mid(s, scan, 1) = "(" then
+                open_p = scan
+                return p
+            end if
+        end if
+        p = instr(p + 1, u, ukw)
+    loop
+    open_p = 0
+    return 0
+end function
+
+sub add_ref_line(byval lbl as string)
+    dim as integer n = val(lbl)
+    if n <= 0 then exit sub
+    for i as integer = 1 to ref_line_count
+        if referenced_lines(i) = n then exit sub
+    next i
+    ref_line_count += 1
+    referenced_lines(ref_line_count) = n
+end sub
+
+function filter_ti_display_print(byval s as string) as string
+    dim as string res = s
+    dim as integer i = 1, depth = 0
+    dim as boolean in_q = false, in_disp = false, seen_first_colon = false
+
+    do while i <= len(res)
+        dim as string ch = mid(res, i, 1)
+        if ch = chr(34) then
+            in_q = not in_q
+            i += 1
+            continue do
+        end if
+
+        if not in_q then
+            if ch = "(" then
+                depth += 1
+            elseif ch = ")" then
+                depth -= 1
+            elseif depth = 0 then
+                dim as string prev_c = iif(i > 1, mid(res, i - 1, 1), " ")
+                if not is_ident_char(prev_c) then
+                    if ucase(mid(res, i, 10)) = "DISPLAY AT" then
+                        in_disp = true
+                        seen_first_colon = false
+                        i += 10
+                        continue do
+                    elseif ucase(mid(res, i, 5)) = "PRINT" andalso not is_ident_char(mid(res, i + 5, 1)) then
+                        dim as integer p_scan = i + 5
+                        do while p_scan <= len(res) andalso mid(res, p_scan, 1) = " "
+                            p_scan += 1
+                        loop
+                        if mid(res, p_scan, 1) = ":" andalso mid(res, p_scan + 1, 1) <> ":" then
+                            res = left(res, p_scan - 1) + " :: PRINT " + mid(res, p_scan + 1)
+                            i = p_scan + 10
+                            continue do
+                        end if
+                    end if
+                end if
+
+                if in_disp andalso ch = ":" then
+
+                    dim as integer colons = 1
+                    do while mid(res, i + colons, 1) = ":"
+                        colons += 1
+                    loop
+
+                    ' Double-colon (::) ALWAYS terminates DISPLAY AT and starts a new statement
+                    if colons >= 2 then
+                        in_disp = false
+                        seen_first_colon = false
+                        i += colons
+                        continue do
+                    end if
+
+                    if not seen_first_colon then
+                        seen_first_colon = true
+                        i += 1
+                        continue do
+                    end if
+
+                    ' Keep USING <line|str>: attached to DISPLAY AT so filter_display_accept strips it cleanly
+                    dim as string before_u = ucase(trim(left(res, i - 1)))
+                    dim as integer u_kw = instrrev(before_u, "USING ")
+                    if u_kw > 0 andalso instr(u_kw, before_u, ":") = 0 then
+                        i += 1
+                        continue do
+                    end if
+
+                    dim as string after_c = ltrim(mid(res, i + 1))
+                    if left(after_c, 2) = "#(" then
+                        after_c = "TAB(" + mid(after_c, 3)
+                    end if
+                    dim as string prefix_repl = " :: DISPLAY AT (xbCursorRow + 1, 1): "
+                    res = left(res, i - 1) + prefix_repl + after_c
+                    seen_first_colon = true
+                    i += len(prefix_repl)
+                    continue do
+                end if
+            end if
+        end if
+        i += 1
+    loop
+
+    return res
+end function
+
+function expand_if_block(byval s as string) as string
+    dim as string t = trim(s)
+    if ucase(left(t, 3)) <> "IF " orelse instr(t, "::") = 0 then return s
+
+    dim as integer i = 4, depth = 0, then_p = 0, else_p = 0
+    dim as boolean in_q = false
+    do while i <= len(t)
+        dim as string ch = mid(t, i, 1)
+        if ch = chr(34) then
+            in_q = not in_q
+        elseif not in_q then
+            if ch = "(" then depth += 1
+            if ch = ")" then depth -= 1
+            if depth = 0 then
+                if then_p = 0 andalso ucase(mid(t, i, 6)) = " THEN " then
+                    then_p = i
+                    i += 5
+                elseif then_p > 0 andalso else_p = 0 andalso ucase(mid(t, i, 6)) = " ELSE " then
+                    else_p = i
+                    exit do
+                end if
+            end if
+        end if
+        i += 1
+    loop
+
+ 	if then_p = 0 then return s
+
+    dim as string cond_s = trim(mid(t, 4, then_p - 4))
+    dim as string then_s = iif(else_p > 0, trim(mid(t, then_p + 6, else_p - (then_p + 6))), trim(mid(t, then_p + 6)))
+    dim as string else_s = iif(else_p > 0, trim(mid(t, else_p + 6)), "")
+
+    if val(then_s) > 0 andalso asc(left(then_s, 1)) >= 48 andalso asc(left(then_s, 1)) <= 57 then
+        then_s = "GOTO " + then_s
+    end if
+    if len(else_s) > 0 andalso val(else_s) > 0 andalso asc(left(else_s, 1)) >= 48 andalso asc(left(else_s, 1)) <= 57 then
+        else_s = "GOTO " + else_s
+    end if
+
+    dim as string res = "IF " + cond_s + " THEN :: " + then_s
+    if len(else_s) > 0 then res += " :: ELSE :: " + else_s
+    res += " :: END IF"
+    return res
+end function
+

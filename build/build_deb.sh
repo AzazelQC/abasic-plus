@@ -5,7 +5,7 @@
 set -e
 
 PKG_NAME="abasic-plus"
-VERSION="2.02.1"
+VERSION="2.04.1"
 ARCH="amd64"
 XBC_ROOT="/opt/xbc"
 STAGING_DIR=$(mktemp -d /tmp/${PKG_NAME}_${VERSION}_${ARCH}.XXXXXX)

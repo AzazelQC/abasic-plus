@@ -17,8 +17,8 @@
 ' Developed with AI assistance
 
 #include once "fbgfx.bi"
-#include once "xb_compat.bi"
 #include once "X11/Xlib.bi"
+#include once "xb_compat.bi"
 XInitThreads()
 
 using FB
@@ -77,7 +77,9 @@ Type HardwareBus
     keyLen          As Integer
 	magnify 		As Integer
 	headless        As Boolean
-	ansi_basic		As Boolean
+	escPressed As Boolean
+    breakPressed As Boolean
+    ansi_basic		As Boolean
 	 
     joyX(1 To 2)     As Integer
     joyY(1 To 2)     As Integer
@@ -171,46 +173,136 @@ Do
     
     If Len(k) > 0 Then
         Dim As Integer tiCode = 0
+        Dim As Boolean ctrlHeld = CBool(MultiKey(SC_CONTROL))
         If Len(k) = 1 Then
             tiCode = Asc(k)
-           	If HW.alphaLock AndAlso CBool(tiCode >= 97 And tiCode <= 122) Then 
-            	tiCode -= 32
-			ElseIf Len(k) = 2 And Asc(Left(k, 1)) = 255 Then
-         		Select Case Right(k, 1)
-             		Case "k"
-                 		MutexLock(HW.mutex)
-                 		HW.systemRunning = False
-                 		MutexUnlock(HW.mutex)
-                 		Exit Do
-					Case "H" : If Not HW.scrollLock Then tiCode = 11 ' Up Arrow    -> TI FCTN+E (11)
-					Case "P" : If Not HW.scrollLock Then tiCode = 10 ' Down Arrow  -> TI FCTN+X (10)
-					Case "K" : If Not HW.scrollLock Then tiCode = 8  ' Left Arrow  -> TI FCTN+S (8)
-					Case "M" : If Not HW.scrollLock Then tiCode = 9  ' Right Arrow -> TI FCTN+D (9)
-					Case ";", "S" : tiCode = 3  ' F1 / Del -> TI FCTN+1 (3)
-					Case "<", "R" : tiCode = 4  ' F2 / Ins -> TI FCTN+2 (4)
-					Case "=" : tiCode = 7  ' F3          -> TI FCTN+3 (7)
-					Case ">" : tiCode = 2  ' F4          -> TI FCTN+4 (2)
-					Case "?" : tiCode = 14 ' F5          -> TI FCTN+5 (14)
-					Case "@" : tiCode = 12 ' F6          -> TI FCTN+6 (12)
-					Case "A" : tiCode = 1  ' F7          -> TI FCTN+7 (1)
-					Case "B" : tiCode = 6  ' F8          -> TI FCTN+8 (6)
-					Case "C" : tiCode = 15 ' F9          -> TI FCTN+9 (15)
-		      	End Select
-			End If
+            If HW.alphaLock AndAlso CBool(tiCode >= 97 And tiCode <= 122) Then
+                tiCode -= 32
+            End If
+            If ctrlHeld Then
+                If CBool(tiCode >= 48 And tiCode <= 57) Then tiCode += 128   ' CTRL-0..9 -> Geneve 9640 176..185
+                If CBool(tiCode = 61 Or tiCode = 43) Then tiCode = 189       ' CTRL-=    -> Geneve 9640 189
+                If CBool(tiCode >= 65 And tiCode <= 90) Then tiCode -= 64    ' CTRL-A..Z -> 1..26
+                If CBool(tiCode >= 97 And tiCode <= 122) Then tiCode -= 96   ' CTRL-a..z -> 1..26
+            End If
+        ElseIf Len(k) = 2 AndAlso CBool(Asc(Left(k, 1)) = 255) Then
+            Dim As String sc = Right(k, 1)
+            Dim As Boolean is9640 = CBool(HW.gfxMode >= 2)
+            Select Case sc
+                Case "k"
+                    MutexLock(HW.mutex)
+                    HW.systemRunning = False
+                    MutexUnlock(HW.mutex)
+                    Exit Do
+                Case "H" : If Not HW.scrollLock Then tiCode = 11 ' Up Arrow    -> TI/9640 11 (FCTN-E)
+                Case "P" : If Not HW.scrollLock Then tiCode = 10 ' Down Arrow  -> TI/9640 10 (FCTN-X)
+                Case "K" : If Not HW.scrollLock Then tiCode = 8  ' Left Arrow  -> TI/9640 8  (FCTN-S)
+                Case "M" : If Not HW.scrollLock Then tiCode = 9  ' Right Arrow -> TI/9640 9  (FCTN-D)
+                Case "S" : tiCode = 3                            ' Delete      -> TI/9640 3  (FCTN-1)
+                Case "R" : tiCode = 4                            ' Insert      -> TI/9640 4  (FCTN-2)
+                Case "G" : tiCode = 14                           ' Home        -> TI/9640 14 (FCTN-5)
+                Case "O" : tiCode = 7                            ' End         -> TI/9640 7  (FCTN-3 ERASE)
+                Case "I" : tiCode = 12                           ' PgUp        -> TI/9640 12 (FCTN-6 PROC'D)
+                Case "Q" : tiCode = 2                            ' PgDn        -> TI/9640 2  (FCTN-4 CLEAR)
+                Case ";" : tiCode = 3                            ' F1          -> TI/9640 3  (FCTN-1)
+                Case "<" : tiCode = 4                            ' F2          -> TI/9640 4  (FCTN-2)
+                Case "=" : tiCode = 7                            ' F3          -> TI/9640 7  (FCTN-3)
+                Case ">" : tiCode = 2                            ' F4          -> TI/9640 2  (FCTN-4)
+                Case "?" : tiCode = 14                           ' F5          -> TI/9640 14 (FCTN-5)
+                Case "@" : tiCode = 12                           ' F6          -> TI/9640 12 (FCTN-6)
+                Case "A" : tiCode = 1                            ' F7          -> TI/9640 1  (FCTN-7)
+                Case "B" : tiCode = 6                            ' F8          -> TI/9640 6  (FCTN-8)
+                Case "C" : tiCode = 15                           ' F9          -> TI/9640 15 (FCTN-9)
+                Case "D" : tiCode = 5                            ' F10         -> TI/9640 5  (FCTN-0)
+                Case Chr(133) : tiCode = 139                     ' F11         -> Geneve Ext F11
+                Case Chr(134) : tiCode = 140                     ' F12         -> Geneve Ext F12
+               
+'                Case "H" : If Not HW.scrollLock Then tiCode = 11 ' Up Arrow    -> TI/9640 11
+'                Case "P" : If Not HW.scrollLock Then tiCode = 10 ' Down Arrow  -> TI/9640 10
+'                Case "K" : If Not HW.scrollLock Then tiCode = 8  ' Left Arrow  -> TI/9640 8
+'                Case "M" : If Not HW.scrollLock Then tiCode = 9  ' Right Arrow -> TI/9640 9
+'                Case "S" : tiCode = 3                            ' Delete      -> TI/9640 3 (FCTN-1)
+'                Case "R" : tiCode = 4                            ' Insert      -> TI/9640 4 (FCTN-2)
+'                Case "G" : tiCode = 14                           ' Home        -> TI/9640 14 (FCTN-5)
+'                Case "O" : tiCode = 2                            ' End         -> TI/9640 2 (FCTN-4)
+'                Case "I" : tiCode = 12                           ' PgUp        -> TI/9640 12 (FCTN-6)
+'                Case "Q" : tiCode = 6                            ' PgDn        -> TI/9640 6 (FCTN-8)
+'                Case ";" : tiCode = IIf(is9640, 129, 3)          ' F1          -> 9640 129 / TI 3
+'                Case "<" : tiCode = IIf(is9640, 130, 4)          ' F2          -> 9640 130 / TI 4
+'                Case "=" : tiCode = IIf(is9640, 131, 7)          ' F3          -> 9640 131 / TI 7
+'                Case ">" : tiCode = IIf(is9640, 132, 2)          ' F4          -> 9640 132 / TI 2
+'                Case "?" : tiCode = IIf(is9640, 133, 14)         ' F5          -> 9640 133 / TI 14
+'                Case "@" : tiCode = IIf(is9640, 134, 12)         ' F6          -> 9640 134 / TI 12
+'                Case "A" : tiCode = IIf(is9640, 135, 1)          ' F7          -> 9640 135 / TI 1
+'                Case "B" : tiCode = IIf(is9640, 136, 6)          ' F8          -> 9640 136 / TI 6
+'                Case "C" : tiCode = IIf(is9640, 137, 15)         ' F9          -> 9640 137 / TI 15
+'                Case "D" : tiCode = IIf(is9640, 138, 5)          ' F10         -> 9640 138 / TI 5
+	       	End Select
 		End If
 		
         If tiCode > 0 Then
             MutexLock(HW.mutex)
             If HW.keyLen < 64 Then
                 HW.keyLen += 1
-                Mid(HW.keyQueue, HW.keyLen, 1) = Chr(tiCode)
+				Mid(HW.keyQueue, HW.keyLen, 1) = Chr(tiCode)
             End If
             MutexUnlock(HW.mutex)
         End If
     End If
 
 	if not HW.headless then
-		If MultiKey(SC_ESCAPE) Then HW.systemRunning = False
+		Static As Boolean prevCtrlKey(0 To 127)
+		Dim As Boolean anyCtrl = CBool(MultiKey(SC_CONTROL))
+		Dim As Integer ctrlOut = 0
+		If anyCtrl AndAlso CBool(Len(k) = 0) Then
+			Dim As Integer scLetters(1 To 26) = {SC_A,SC_B,SC_C,SC_D,SC_E,SC_F,SC_G,SC_H,SC_I,SC_J,SC_K,SC_L,SC_M,SC_N,SC_O,SC_P,SC_Q,SC_R,SC_S,SC_T,SC_U,SC_V,SC_W,SC_X,SC_Y,SC_Z}
+			For idx As Integer = 1 To 26
+				Dim As Integer sc = scLetters(idx)
+				Dim As Boolean down = CBool(MultiKey(sc))
+				If down AndAlso (Not prevCtrlKey(sc)) Then ctrlOut = idx
+				prevCtrlKey(sc) = down
+			Next idx
+			Dim As Integer scDigits(0 To 9) = {SC_0,SC_1,SC_2,SC_3,SC_4,SC_5,SC_6,SC_7,SC_8,SC_9}
+			For d As Integer = 0 To 9
+				Dim As Integer sc = scDigits(d)
+				Dim As Boolean down = CBool(MultiKey(sc))
+				If down AndAlso (Not prevCtrlKey(sc)) Then ctrlOut = 176 + d
+				prevCtrlKey(sc) = down
+			Next d
+			Dim As Boolean eqDown = CBool(MultiKey(SC_EQUALS))
+			If eqDown AndAlso (Not prevCtrlKey(SC_EQUALS)) Then ctrlOut = 189
+			prevCtrlKey(SC_EQUALS) = eqDown
+		Else
+			For idx As Integer = 0 To 127 : prevCtrlKey(idx) = False : Next idx
+		End If
+		If ctrlOut > 0 Then
+			MutexLock(HW.mutex)
+			If HW.keyLen < 64 Then
+				HW.keyLen += 1
+				Mid(HW.keyQueue, HW.keyLen, 1) = Chr(ctrlOut)
+			End If
+			MutexUnlock(HW.mutex)
+		End If
+
+		Static As Boolean prevF11 = False, prevF12 = False
+		Dim As Boolean curF11 = CBool(MultiKey(SC_F11))
+		Dim As Boolean curF12 = CBool(MultiKey(SC_F12))
+		Dim As Integer fnExtOut = 0
+		If curF11 AndAlso (Not prevF11) Then fnExtOut = 139
+		If curF12 AndAlso (Not prevF12) Then fnExtOut = 140
+		prevF11 = curF11
+		prevF12 = curF12
+		If fnExtOut > 0 Then
+			MutexLock(HW.mutex)
+			If HW.keyLen < 64 Then
+				HW.keyLen += 1
+				Mid(HW.keyQueue, HW.keyLen, 1) = Chr(fnExtOut)
+			End If
+			MutexUnlock(HW.mutex)
+		End If
+
+		If MultiKey(SC_ESCAPE) Then MutexLock(HW.mutex) : HW.escPressed = True : MutexUnlock(HW.mutex)
+        If (CBool(MultiKey(SC_CONTROL)) AndAlso CBool(MultiKey(SC_C))) Then MutexLock(HW.mutex) : HW.breakPressed = True : MutexUnlock(HW.mutex)
 
 		' Physical USB Joysticks (reset to 0 when unplugged)
 		If GetJoystick(0, my_joystick(0).b, my_joystick(0).x, my_joystick(0).y) <> 0 Then
